@@ -94,11 +94,15 @@ export class ReadService {
       const seasons = await get('seasons');
       if (!seasons?.items.some((s) => s.year === (p.year || q.year))) throw missing();
     }
-    if (op === 'getHomeChampionshipGraphics')
-      return new HomeChampionshipGraphicsService(repo).read(
+    if (op === 'getHomeChampionshipGraphics') {
+      const result = await new HomeChampionshipGraphicsService(repo).read(
         { year: p.year, standingSnapshotId: q.standingSnapshotId },
         snapshot,
       );
+      if (typeof repo.retainedRead === 'function')
+        await repo.retainedRead(snapshot.id, async () => null);
+      return result;
+    }
     if (p.sessionId) {
       if (!(await repo.resolve(p.sessionId, snapshot.id))) throw missing();
     }
@@ -507,6 +511,8 @@ export class ReadService {
     const metadata = meta(set, snapshot);
     const stableMetadata = { ...metadata };
     delete stableMetadata.generatedAt;
+    if (typeof repo.retainedRead === 'function')
+      await repo.retainedRead(snapshot.id, async () => null);
     return {
       body: { data, meta: metadata },
       responseSchema: response,

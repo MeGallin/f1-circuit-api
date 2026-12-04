@@ -29,6 +29,8 @@ const send =
   async (req, res, next) => {
     try {
       const result = await service[operation](req.query);
+      if (typeof service.repository.retainedRead === 'function')
+        await service.repository.retainedRead(result.snapshot.id, async () => null);
       const etag = service.etag(result);
       res.set('ETag', etag);
       res.set('Cache-Control', cache);

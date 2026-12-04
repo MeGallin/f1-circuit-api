@@ -1,0 +1,503 @@
+{
+  "schemaVersion": 1,
+  "policyVersion": "2.3",
+  "scope": "backend",
+  "projectKind": "existing",
+  "codyTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca",
+  "stack": {
+    "framework": "Existing Express5 API + JavaScript repositories/jobs; future automatic bounded retention/index/publication integration, undeployed",
+    "language": "JavaScript ESM; Node22.18.0 pg8.23.0"
+  },
+  "projectRules": [
+    {
+      "source": "AGENTS.md",
+      "summary": "Root/API instructions and root Free-capacity rule: no paid/local DB. Live initial <=300MB target passed263253139bytes; current/rollback + one compatible cache preserved. Future prevention requires full-cycle admission, actual vs estimates, exact scope/review and separate deployment."
+    },
+    {
+      "source": "docs/FUTURE-RETENTION-2026-11-30.md",
+      "summary": "This contract covers current dirty future API/lifecycle source and second-Cody repairs, not a new live release. No18 initial operator inputs edited. Live same68cba93 checkpoint and hosted archive proofs remain separately accepted; native cycle calibration and future parent rendered acceptance remain pending."
+    }
+  ],
+  "officialGuidance": [
+    {
+      "url": "https://www.postgresql.org/docs/17/routine-vacuuming.html",
+      "checkedOn": "2026-11-30",
+      "version": "PostgreSQL17; actual initial server17.6",
+      "appliesTo": "Ordinary VACUUM reuses heap/TOAST space; no assumed file shrink or automatic FULL rewrite. Per-pool physical allocations and sequential index temporary growth remain estimates requiring native calibration."
+    },
+    {
+      "url": "https://www.postgresql.org/docs/17/runtime-config-client.html",
+      "checkedOn": "2026-11-30",
+      "version": "PostgreSQL17",
+      "appliesTo": "Remaining-deadline statement/lock timeouts and session cleanup; server timeout is not a hard end-to-end network/cleanup wall clock."
+    },
+    {
+      "url": "https://node-postgres.com/apis/pool",
+      "checkedOn": "2026-11-30",
+      "version": "Installed pg8.23/Node22",
+      "appliesTo": "Borrowed client ownership/release(true) on unknown outcome and owned pool shutdown."
+    }
+  ],
+  "architecture": {
+    "modules": [
+      {
+        "id": "domain",
+        "responsibility": "Existing errors, semantic document construction and provider embedding validation; no provider work in checks",
+        "paths": [
+          "src/errors/api-error.js",
+          "src/models/dataset.js",
+          "src/questions/document-builder.js",
+          "src/providers/openai/embeddings.js"
+        ],
+        "importsFrom": []
+      },
+      {
+        "id": "budget",
+        "responsibility": "Runtime-validated complete-cycle per-heap/TOAST/index admission, metadata/workspace guards; no transport",
+        "paths": ["src/services/publication-storage-budget.js"],
+        "importsFrom": ["domain", "index-source"]
+      },
+      {
+        "id": "initial",
+        "responsibility": "Previously accepted immutable18 operator source inputs: audit/schema/session helpers and explicit initial maintenance; no future edits here",
+        "paths": [
+          "src/services/retention-audit.js",
+          "src/services/retention-archive.js",
+          "src/services/publication-retirement.js",
+          "src/services/retirement-operator.js",
+          "src/services/retention-maintenance.js",
+          "src/services/maintenance-session.js",
+          "scripts/retire-publications.js"
+        ],
+        "importsFrom": ["config"]
+      },
+      {
+        "id": "rolling",
+        "responsibility": "Same-session locked rolling roots, mark-before-delete, bounded resume/deadline, ordinary vacuum/sequential allowlisted reindex and fresh final cycle guard",
+        "paths": ["src/services/rolling-retention.js"],
+        "importsFrom": ["budget", "initial"]
+      },
+      {
+        "id": "repositories",
+        "responsibility": "Snapshot expiry checks and staged writes; publication/archive/enrichment preserve protected roots and enforce admission inside publication lock; index replacement is atomic with explicit unknown COMMIT",
+        "paths": [
+          "src/repositories/publication.repository.js",
+          "src/repositories/archive.repository.js",
+          "src/repositories/enrichment.repository.js",
+          "src/repositories/question.repository.js",
+          "src/repositories/snapshot-cache.js"
+        ],
+        "importsFrom": ["domain", "budget", "rolling", "initial"]
+      },
+      {
+        "id": "indexer",
+        "responsibility": "Pin snapshot, pre-provider advisory budget, reuse compatible vectors, replace index once, distinguish unknown commit from build failure",
+        "paths": ["src/questions/question-indexer.js", "src/jobs/question-index-maintainer.js"],
+        "importsFrom": ["domain", "repositories"]
+      },
+      {
+        "id": "sync",
+        "responsibility": "Importer lifecycle/audit admission and refresh coordination; committed publications are not reported as rollback after maintenance failure",
+        "paths": ["src/jobs/run-sync.js", "src/services/sync.service.js"],
+        "importsFrom": ["budget", "rolling", "repositories", "indexer"]
+      },
+      {
+        "id": "transport",
+        "responsibility": "Existing public GET schema/ETag/CORS handling and explicit409 expiry at repository/read/controller/analytics boundaries",
+        "paths": [
+          "src/controllers/read.controller.js",
+          "src/services/read.service.js",
+          "src/services/analytics.service.js",
+          "src/routes/analytics.js"
+        ],
+        "importsFrom": ["domain", "repositories"]
+      },
+      {
+        "id": "config",
+        "responsibility": "Existing verified-TLS env/pool configuration; default-enabled boolean retention with explicit operator false opt-out; frozen unchanged",
+        "paths": ["src/config/env.js", "src/config/database.js", ".env.example"],
+        "importsFrom": []
+      },
+      {
+        "id": "index-source",
+        "responsibility": "Bounded no-provider current metadata/semantic selection and incoming overlay using existing shared document builder; caller-owned transaction/cursors",
+        "paths": ["src/questions/index-source.js"],
+        "importsFrom": ["domain"]
+      }
+    ],
+    "dependencyRules": [
+      "HTTP uses read/repository interfaces; storage/admission and maintenance remain in server-only services.",
+      "Publication/index writes repeat fresh budget under7198401; advisory preflight cannot authorise later changed allocation.",
+      "Importer7198403 then index7198405 then publication7198401 ordering/session ownership preserved. No other-session import lock reacquisition.",
+      "Second Cody owns only nonfrozen future repair files/tests/docs; original18 OPERATOR-FREEZE inputs and all release/live authority remain unchanged.",
+      "Narrow index-source projection reads current compact metadata/semantic rows through bounded transaction-owned cursors and existing shared builder; legacy cache sizes supply allocation only, never current document coverage."
+    ],
+    "transport": "Existing public GET request/query/response/error/ETag contracts;409 SNAPSHOT_EXPIRED for retired snapshot selectors including guarded in-flight reads. No new HTTP write endpoint.",
+    "validation": "Strict required scalar/pool metadata and count/sum reconciliation; missing/incomplete pool metadata fails closed with no aggregate reuse fallback. Full current+incoming projection bounds10000docs/4Mcharacters/32MBinput, FETCH100 and explicit cursor cleanup/failure. Existing public request/vector validation remains.",
+    "authentication": "Existing public-read policy and server database identity; no new user/session authentication scheme.",
+    "authorization": "Server-derived retirement/activation holds scope public snapshot selectors; no trust in a client visibility flag. Background/operator writes remain server-only and externally authorised.",
+    "business": "Retain current+parent rollback and dependency closure, exclude unrelated holds/staging/workspaces, keep one latest compatible ready vector cache and audit headers. Full cycle high-water estimate3factual/2cache per pool, permanent held rows, incoming replacement changes and independent raw/audit growth. Shared steady<450MB and full peak including projected sequential rebuild+safety<500MB. Publication/workspace/import admission projects the entire current factual index plus incoming replacements through shared document construction, independent of legacy cache coverage; physical pool inputs still need Reviewy native calibration.",
+    "persistence": "Publication lock covers write-time admission and mutation; staged source observations do not autocommit before admission. Workspace-open reserves before first INSERT; existing workspace inspect has no second reservation. Bounded rolling DELETE then ordinary VACUUM and sequential allowlisted REINDEX, never automatic FULL/TRUNCATE/DROP. Native allocator/query/repeated-cycle calibration is not supplied by these synthetic checks.",
+    "async": "Remaining deadline applied to metadata/transaction/DML/COMMIT/physical commands, pending preserves acknowledged progress. Unknown index/rolling COMMIT discards and reports may-have-committed separately; indexer never overwrites possible ready state as failed or automatically retries provider work.",
+    "configuration": "Frozen existing validated retention flag defaults enabled in this DIRTY source; explicit false disables. This does not change the deployed68cba93 environment/code. No new deps/config/secrets or provider spending.",
+    "lifecycle": "Caller owns pools/clients and same-session locks. Finally rollback/reset/unlock/release/discard; no persistent test services. Earlier live operator pool/process closed independently.",
+    "api": "Existing public409 SNAPSHOT_EXPIRED shape and503 capacity failures; no route/schema changes here. Internal QUESTION_INDEX_OUTCOME_UNKNOWN is a job lifecycle classification. Future client visual acceptance remains parent-owned and distinct from current old-release live checks."
+  },
+  "rules": [
+    {
+      "id": "B01",
+      "application": "Transport/query/ETag handling remains in existing route/controller/read modules; cohesive budget/rolling services and repository adapters expose clear server-only contracts.",
+      "verification": "review"
+    },
+    {
+      "id": "B02",
+      "application": "Actual runtime capacity/pool/deadline/vector inputs validated; request validation and public error contracts preserved; malformed/missing metrics refuse before writes. Bounded current/incoming projection and no incomplete-pool credit.",
+      "verification": "review"
+    },
+    {
+      "id": "B03",
+      "application": "Public snapshot version IDs are not tenant grants; retirement/holds are server-derived at actual read boundaries. Background writers retain existing server identity/lock policy.",
+      "verification": "review"
+    },
+    {
+      "id": "B04",
+      "application": "Single shared whole-cycle rule across publication/archive/enrichment/import-audit/index paths; current+rollback+cache/held invariants live in rolling and repository operations.",
+      "verification": "review"
+    },
+    {
+      "id": "B05",
+      "application": "Parameterised values, allowlisted identifiers, publication lock and atomic snapshot/index writes; mark before bounded delete; per-pool measured allocation vs estimates; no frozen operator edits or automatic FULL.",
+      "verification": "review"
+    },
+    {
+      "id": "B06",
+      "application": "Remaining time before every new stage; resumable pending/committed counts; unknown COMMIT flags, discard and no false failed-ready manifest. Rollback/reset/unlock failure preserves uncertainty.",
+      "verification": "review"
+    },
+    {
+      "id": "B07",
+      "application": "No secrets/payload logging/provider costs; verified TLS config frozen, bounds for physical SQL DB distinguished from WAL/system/Storage. No hard native allocator/WAL guarantee from estimates.",
+      "verification": "review"
+    },
+    {
+      "id": "B08",
+      "application": "Existing locked Node22/Express5/pg8; no dependency change. Scoped installed ESLint, Prettier, native syntax, synthetic API/job tests and OpenAPI checksum commands verify final candidate.",
+      "verification": "both"
+    },
+    {
+      "id": "B09",
+      "application": "Existing public409 expiry/503 capacity and record-owned snapshots preserved; explicit ready/build-failed/outcome-unknown index lifecycle. Parent rendered future-release acceptance pending.",
+      "verification": "review"
+    },
+    {
+      "id": "B10",
+      "application": "Fail-before/pass-after13 repair cases plus focused HTTP/job/index/read tests; missing metrics, no-write admission, two modeled cycles, intervening publisher, deadline/resume and lost acknowledgement. No native DB/provider checks.",
+      "verification": "review"
+    },
+    {
+      "id": "B11",
+      "application": "Readable existing ESM modules, named projection/measurement interfaces and useful lifecycle comments; actual source judgement plus formatter/lint outputs required.",
+      "verification": "both"
+    },
+    {
+      "id": "B12",
+      "application": "Actual root/API/memory/standards/source/report inputs, recovered independent baselines and parent live evidence identified. Old operator/old-release acceptance not relabelled as future source/native cycle acceptance.",
+      "verification": "review"
+    }
+  ],
+  "commands": [
+    {
+      "id": "lint",
+      "category": "lint",
+      "command": "npx eslint src/services/publication-storage-budget.js src/services/rolling-retention.js src/repositories/publication.repository.js src/repositories/question.repository.js src/repositories/archive.repository.js src/repositories/enrichment.repository.js src/services/read.service.js src/services/analytics.service.js src/controllers/read.controller.js src/routes/analytics.js src/jobs/run-sync.js src/jobs/question-index-maintainer.js src/questions/question-indexer.js src/services/sync.service.js src/repositories/snapshot-cache.js src/config/env.js src/config/database.js tests/rolling-retention.test.js tests/publication-storage-budget.test.js tests/question-index-build-lifecycle.test.js tests/question-index-repository-atomic.test.js tests/run-sync.test.js tests/future-retention-repairs.test.js src/questions/index-source.js tests/future-capacity-fixture.js",
+      "coversRules": ["B08", "B11"],
+      "purpose": "Final future integration source/tests including actual route/controller/job/config callers; frozen inputs only read",
+      "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
+      "capabilities": [],
+      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+    },
+    {
+      "id": "format",
+      "category": "format-check",
+      "command": "npx prettier --check src/services/publication-storage-budget.js src/services/rolling-retention.js src/repositories/publication.repository.js src/repositories/question.repository.js src/repositories/archive.repository.js src/repositories/enrichment.repository.js src/services/read.service.js src/services/analytics.service.js src/controllers/read.controller.js src/routes/analytics.js src/jobs/run-sync.js src/jobs/question-index-maintainer.js src/questions/question-indexer.js src/services/sync.service.js src/repositories/snapshot-cache.js src/config/env.js src/config/database.js tests/rolling-retention.test.js tests/publication-storage-budget.test.js tests/question-index-build-lifecycle.test.js tests/question-index-repository-atomic.test.js tests/run-sync.test.js tests/future-retention-repairs.test.js docs/backend/architecture.json docs/RETENTION-AUDIT-2026-11-30.md docs/FUTURE-RETENTION-2026-11-30.md src/questions/index-source.js tests/future-capacity-fixture.js",
+      "coversRules": ["B11"],
+      "purpose": "Same final future candidate/checkpoint formatting; no frozen file writes",
+      "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
+      "capabilities": [],
+      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+    },
+    {
+      "id": "build",
+      "category": "build",
+      "command": "node --check src/services/publication-storage-budget.js && node --check src/services/rolling-retention.js && node --check src/repositories/publication.repository.js && node --check src/repositories/question.repository.js && node --check src/repositories/archive.repository.js && node --check src/repositories/enrichment.repository.js && node --check src/services/read.service.js && node --check src/services/analytics.service.js && node --check src/controllers/read.controller.js && node --check src/routes/analytics.js && node --check src/jobs/run-sync.js && node --check src/jobs/question-index-maintainer.js && node --check src/questions/question-indexer.js && node --check src/services/sync.service.js && node --check src/repositories/snapshot-cache.js && node --check src/config/env.js && node --check src/config/database.js && node --check tests/rolling-retention.test.js && node --check tests/publication-storage-budget.test.js && node --check tests/question-index-build-lifecycle.test.js && node --check tests/question-index-repository-atomic.test.js && node --check tests/run-sync.test.js && node --check tests/future-retention-repairs.test.js && node --check src/questions/index-source.js && node --check tests/future-capacity-fixture.js",
+      "coversRules": ["B08"],
+      "purpose": "Native ESM syntax on final future source and regression inventory; not SQL execution",
+      "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
+      "capabilities": [],
+      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+    },
+    {
+      "id": "test",
+      "category": "test",
+      "command": "node --test tests/future-retention-repairs.test.js tests/rolling-retention.test.js tests/publication-storage-budget.test.js tests/question-index-build-lifecycle.test.js tests/question-index-repository-atomic.test.js tests/run-sync.test.js tests/refresh-publication.test.js tests/snapshot-cache.test.js tests/analytics.test.js tests/home-championship-graphics.test.js",
+      "coversRules": ["B02", "B03", "B04", "B05", "B06", "B09", "B10"],
+      "purpose": "18-repair plus independent synthetic expectations for cycle/deadline/commit/workspace plus existing fixture HTTP expiry, sync and index lifecycle. No external SQL/provider calls",
+      "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
+      "capabilities": [],
+      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+    },
+    {
+      "id": "openapi",
+      "category": "test",
+      "command": "npm run check:contract",
+      "coversRules": ["B09"],
+      "purpose": "Validate existing OpenAPI structure/pinned checksum without public network/DB",
+      "configuration": ["package.json", "docs/openapi.json", "docs/contract-manifest.json"],
+      "capabilities": [],
+      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+    }
+  ],
+  "tests": {
+    "applicable": true,
+    "reason": "Future source changes writes/lifecycle/public expiry;18 red-to-green repairs and targeted HTTP/job/index failure/concurrency cases. Native PG/WAL allocator and future rendered verification remain unperformed, not claimed by fixture checks.",
+    "commandIds": ["test"]
+  },
+  "candidate": {
+    "roots": [
+      "src",
+      "scripts",
+      "tests",
+      "supabase",
+      ".github",
+      ".cache/activate-held-backbone.mjs",
+      ".cache/count-openf1.mjs",
+      ".cache/final-state.mjs",
+      ".cache/inspect-duplicate.mjs",
+      ".cache/inspect-f1db-first.mjs",
+      ".cache/measure-held.mjs",
+      ".cache/pgactivity.mjs",
+      ".cache/query-profiles.mjs",
+      ".cache/terminate-stale.mjs",
+      ".cache/archive/archive-20260918/bulk-review/compare.mjs",
+      ".cache/archive/archive-20260918/scope-guard-resume.mjs",
+      ".cache/archive/archive-20260918/scope-guard.mjs",
+      ".cache/archive/archive-20260918/size-guard.mjs",
+      ".cache/archive/archive-20260918/storage-era.mjs",
+      ".cache/archive/archive-20260918/storage-projection.mjs",
+      ".cache/archive/archive-20260918/bulk-review/serializers.py",
+      ".cache/archive/archive-20260918/bulk-review/standings-model.py",
+      ".cache/archive/archive-20260918/bulk-review/views.py",
+      ".cache/f1db-2026.14.0/expanded/f1db.schema.json",
+      "fixtures/synthetic-weekend.js",
+      "docs/.gitkeep",
+      "fixtures/f1db/.gitkeep",
+      "fixtures/jolpica/.gitkeep",
+      "fixtures/openf1/.gitkeep",
+      "fixtures/secondary-providers/.gitkeep"
+    ],
+    "configFiles": [
+      "package.json",
+      "package-lock.json",
+      "eslint.config.js",
+      ".prettierrc.json",
+      ".env.example",
+      ".prettierignore",
+      "Dockerfile",
+      "docs/openapi.json"
+    ],
+    "additionalExtensions": [".gitkeep"],
+    "excludedDirectories": []
+  },
+  "deviations": [],
+  "backend": {
+    "changeType": "behavior",
+    "changeFiles": [
+      "src/services/publication-storage-budget.js",
+      "src/services/rolling-retention.js",
+      "src/repositories/publication.repository.js",
+      "src/repositories/question.repository.js",
+      "src/repositories/archive.repository.js",
+      "src/repositories/enrichment.repository.js",
+      "src/services/read.service.js",
+      "src/services/analytics.service.js",
+      "src/controllers/read.controller.js",
+      "src/routes/analytics.js",
+      "src/jobs/run-sync.js",
+      "src/jobs/question-index-maintainer.js",
+      "src/questions/question-indexer.js",
+      "src/services/sync.service.js",
+      "src/repositories/snapshot-cache.js",
+      "src/config/env.js",
+      "src/config/database.js",
+      "tests/rolling-retention.test.js",
+      "tests/publication-storage-budget.test.js",
+      "tests/question-index-build-lifecycle.test.js",
+      "tests/question-index-repository-atomic.test.js",
+      "tests/run-sync.test.js",
+      "docs/backend/architecture.json",
+      "docs/RETENTION-AUDIT-2026-11-30.md",
+      ".env.example",
+      "docs/FUTURE-RETENTION-2026-11-30.md",
+      "tests/future-retention-repairs.test.js",
+      "src/questions/index-source.js",
+      "tests/future-capacity-fixture.js"
+    ],
+    "behavior": {
+      "api": true,
+      "authentication": false,
+      "authorization": true,
+      "persistence": true,
+      "writes": true
+    },
+    "inputs": [
+      {
+        "kind": "transport",
+        "applicable": true,
+        "reason": "Existing GET expiry/ETag/response/controller boundaries; API behavior changes within unchanged schema",
+        "paths": ["src/controllers/read.controller.js", "src/routes/analytics.js"]
+      },
+      {
+        "kind": "validation",
+        "applicable": true,
+        "reason": "Runtime capacity/pool/deadline checks plus existing request/vector validation",
+        "paths": [
+          "src/services/publication-storage-budget.js",
+          "src/services/rolling-retention.js",
+          "src/repositories/question.repository.js",
+          "src/questions/index-source.js"
+        ]
+      },
+      {
+        "kind": "identity",
+        "applicable": true,
+        "reason": "Existing public read policy/server DB credentials and verified TLS, frozen unchanged",
+        "paths": ["src/config/env.js", "src/config/database.js"]
+      },
+      {
+        "kind": "authorization",
+        "applicable": true,
+        "reason": "Actual snapshot hold/retirement record visibility guarded at repository/read/analytics boundaries",
+        "paths": [
+          "src/repositories/publication.repository.js",
+          "src/services/read.service.js",
+          "src/services/analytics.service.js"
+        ]
+      },
+      {
+        "kind": "business",
+        "applicable": true,
+        "reason": "Whole-cycle admission and bounded rolling/current/rollback/cache operations; explicit index ready/unknown lifecycle",
+        "paths": [
+          "src/services/publication-storage-budget.js",
+          "src/services/rolling-retention.js",
+          "src/questions/question-indexer.js",
+          "src/questions/index-source.js"
+        ]
+      },
+      {
+        "kind": "persistence",
+        "applicable": true,
+        "reason": "Actual publication/enrichment/archive/index writer transactions and write-time locked guards",
+        "paths": [
+          "src/repositories/publication.repository.js",
+          "src/repositories/enrichment.repository.js",
+          "src/repositories/archive.repository.js",
+          "src/repositories/question.repository.js"
+        ]
+      },
+      {
+        "kind": "migrations",
+        "applicable": true,
+        "reason": "Existing001–006 PK/RLS/vector/schema remain; no migration or index DDL change by this future worker",
+        "paths": ["supabase/migrations"]
+      },
+      {
+        "kind": "queries",
+        "applicable": true,
+        "reason": "Per-mainheap/TOAST/index capacity metadata, parameterised mutations and bounded maintenance actual SQL source",
+        "paths": [
+          "src/services/publication-storage-budget.js",
+          "src/services/rolling-retention.js",
+          "src/questions/index-source.js"
+        ]
+      },
+      {
+        "kind": "api-contract",
+        "applicable": true,
+        "reason": "Existing OpenAPI/error shape and future expiry/index/job semantics/fixture regressions",
+        "paths": [
+          "docs/openapi.json",
+          "docs/FUTURE-RETENTION-2026-11-30.md",
+          "tests/home-championship-graphics.test.js"
+        ]
+      },
+      {
+        "kind": "runtime-config",
+        "applicable": true,
+        "reason": "Actual default-enabled retention in dirty source, explicit false opt-out and pool ownership; no frozen config/package edits",
+        "paths": [
+          ".env.example",
+          "src/config/env.js",
+          "src/config/database.js",
+          "package.json",
+          "package-lock.json"
+        ]
+      },
+      {
+        "kind": "shared",
+        "applicable": true,
+        "reason": "Budget/rolling service shared by ordinary publication, archive/enrichment, index and importer lifecycle",
+        "paths": [
+          "src/services/publication-storage-budget.js",
+          "src/services/rolling-retention.js",
+          "src/jobs/run-sync.js"
+        ]
+      }
+    ],
+    "testScenarios": {
+      "negative": [
+        {
+          "id": "NEG-CYCLE",
+          "requirement": "Unsafe/missing/500MB capacity and cross-pool borrowing refuse before writes/provider work; workspace cannot INSERT unreserved",
+          "commandId": "test"
+        },
+        {
+          "id": "NEG-DEADLINE",
+          "requirement": "19s in20s window cannot grant14s DELETE; pending and rollback retain only acknowledged committed counts",
+          "commandId": "test"
+        },
+        {
+          "id": "NEG-COMMIT",
+          "requirement": "Index/rolling lost COMMIT ack discards and preserves unknown outcome, no false failed manifest or duplicate synthetic embed on ready retry",
+          "commandId": "test"
+        },
+        {
+          "id": "NEG-EXPIRY",
+          "requirement": "Retired snapshot during read/304/Home/analytics rejects409; protected data context preserved",
+          "commandId": "test"
+        }
+      ],
+      "concurrency": {
+        "applicable": true,
+        "reason": "Same-session lock order and write-time repeat guard; advisory preflight cannot trust capacity after intervening publisher. Model/fixture tests are not native PG contention or page-reuse proof.",
+        "cases": [
+          {
+            "id": "CON-CYCLE",
+            "requirement": "Two modeled publish/cleanup/index/cleanup cycles preserve2 factual roots+one cache; interior pools remain physically allocated and next operations remain admitted",
+            "commandId": "test"
+          },
+          {
+            "id": "CON-WRITE-GUARD",
+            "requirement": "An intervening publication after index preflight causes fresh replacement guard to reject before mutation",
+            "commandId": "test"
+          },
+          {
+            "id": "CON-RESUME",
+            "requirement": "Interrupted maintenance resumes acknowledged stage; failed commit reports pending vs acknowledged rows and releases/discards safely",
+            "commandId": "test"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -5,6 +5,18 @@ changes. The parent orchestrates; Cody implements and tests. Preserve unrelated
 dirty work, publication/season ownership and the established backend architecture.
 No commit, push, deployment, source import or live write without explicit authority.
 
+## Supabase Free-plan capacity
+
+The user requires continued Free-plan hosting, substantial headroom below 500 MB,
+and no local database or paid upgrade. Read
+[docs/RETENTION-ARCHIVE.md](docs/RETENTION-ARCHIVE.md) and the current retention
+contract before changing publication, question-index or enrichment writers.
+Apply the shared capacity policy to the complete publish/index/maintenance cycle;
+do not infer reusable space from unrelated heap/index allocations or an old cache's
+document coverage. Preserve published history, rollback, audit identity and pinned
+snapshot expiry. Keep observed live cleanup separate from undeployed prevention
+code in reports and memory.
+
 ## Mandatory visual-consistency completion gate
 
 API changes that alter rendered information, coverage, loading, error or empty

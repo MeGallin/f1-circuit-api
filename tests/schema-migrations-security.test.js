@@ -82,8 +82,8 @@ test('migration runner emits ledger security SQL and retains migration tracking 
   assert.ok(calls.includes(securityMigration), 'the runner submits the upgrade migration SQL');
   assert.equal(
     calls.filter((sql) => sql.startsWith('INSERT INTO public.schema_migrations')).length,
-    1,
-    'only the new migration is recorded when 001 through 005 are already applied',
+    2,
+    'security and HNSW migrations are recorded when 001 through 005 are already applied',
   );
   assert.deepEqual([...applied].sort(), [
     '001_snapshot_store.sql',
@@ -92,6 +92,7 @@ test('migration runner emits ledger security SQL and retains migration tracking 
     '004_enrichment_manifests.sql',
     '005_question_rag_index.sql',
     '006_schema_migrations_security.sql',
+    '007_drop_unused_question_hnsw.sql',
   ]);
 
   const initialSecurityMigrationCalls = calls.filter((sql) => sql === securityMigration).length;
@@ -103,7 +104,7 @@ test('migration runner emits ledger security SQL and retains migration tracking 
   );
   assert.equal(
     calls.filter((sql) => sql.startsWith('INSERT INTO public.schema_migrations')).length,
-    1,
+    2,
   );
   assert.equal(
     calls.filter((sql) =>

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { safeSyncError } from '../observability/sync-error.js';
+import { budgetedMetadataWrite } from '../services/publication-storage-budget.js';
+import { maintainRollingPublications } from '../services/rolling-retention.js';
 export async function runSync(pool, provider, scope, work, { beforeWork } = {}) {
   const client = await pool.connect();
   const id = randomUUID();
@@ -17,23 +19,52 @@ export async function runSync(pool, provider, scope, work, { beforeWork } = {}) 
       throw error;
     }
     await beforeWork?.(client);
-    await client.query(
-      "INSERT INTO sync_runs(id,provider,scope,status) VALUES($1,$2,$3,'running')",
-      [id, provider, scope],
+    if (pool.retentionPolicy?.enabled === true)
+      pool.retentionStatus = await maintainRollingPublications(client, pool.retentionPolicy);
+    await budgetedMetadataWrite(
+      client,
+      pool.retentionPolicy,
+      (writer) =>
+        writer.query("INSERT INTO sync_runs(id,provider,scope,status) VALUES($1,$2,$3,'running')", [
+          id,
+          provider,
+          scope,
+        ]),
+      { id, provider, scope },
+      { steady: true },
     );
     auditStarted = true;
     publication = await work();
-    await client.query(
-      "UPDATE sync_runs SET status='completed',completed_at=now(),publication_id=$2 WHERE id=$1",
-      [id, publication],
+    const completion = await budgetedMetadataWrite(
+      client,
+      pool.retentionPolicy,
+      (writer) =>
+        writer.query(
+          "UPDATE sync_runs SET status='completed',completed_at=now(),publication_id=$2 WHERE id=$1",
+          [id, publication],
+        ),
+      { id, publication },
+      { skipWhenFull: true },
     );
+    if (completion?.skipped)
+      pool.retentionStatus = { status: 'audit-completion-deferred', publicationCommitted: true };
   } catch (error) {
-    failure = error;
-    if (auditStarted) {
+    if (error.discardConnection) unlockFailure = error;
+    if (publication)
+      pool.retentionStatus = { status: 'audit-completion-uncertain', publicationCommitted: true };
+    else failure = error;
+    if (auditStarted && !publication) {
       try {
-        await client.query(
-          "UPDATE sync_runs SET status='failed',completed_at=now(),error_code=$2 WHERE id=$1",
-          [id, safeSyncError(error).code],
+        await budgetedMetadataWrite(
+          client,
+          pool.retentionPolicy,
+          (writer) =>
+            writer.query(
+              "UPDATE sync_runs SET status='failed',completed_at=now(),error_code=$2 WHERE id=$1",
+              [id, safeSyncError(error).code],
+            ),
+          { id, errorCode: safeSyncError(error).code },
+          { skipWhenFull: true },
         );
       } catch {
         // Preserve the import error when recording its failure is unavailable.
@@ -41,15 +72,25 @@ export async function runSync(pool, provider, scope, work, { beforeWork } = {}) 
     }
   } finally {
     try {
-      if (locked) await client.query('SELECT pg_advisory_unlock(7198403)');
+      if (
+        locked &&
+        (await client.query('SELECT pg_advisory_unlock(7198403)')).rows[0]?.pg_advisory_unlock !==
+          true
+      )
+        unlockFailure ||= new Error('Importer lock cleanup unverified');
     } catch (error) {
       unlockFailure = error;
     } finally {
       // A session lock may remain: destroy this connection rather than reuse it.
-      client.release(unlockFailure);
+      client.release(unlockFailure || client.retentionDiscard);
     }
   }
   if (failure) throw failure;
-  if (unlockFailure) throw unlockFailure;
+  if (unlockFailure && !publication) throw unlockFailure;
+  if (unlockFailure)
+    pool.retentionStatus = {
+      status: 'import-committed-cleanup-discarded',
+      publicationCommitted: true,
+    };
   return publication;
 }

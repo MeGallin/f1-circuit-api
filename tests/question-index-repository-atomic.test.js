@@ -100,6 +100,7 @@ test('advisory lock releases after failed provider work', async () => {
     connect: async () => ({
       query: async (sql) => {
         calls.push(sql);
+        if (sql.includes('pg_advisory_unlock')) return { rows: [{ pg_advisory_unlock: true }] };
         return { rows: [{ locked: true }] };
       },
       release: (discard) => {

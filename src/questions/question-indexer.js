@@ -122,6 +122,7 @@ export class QuestionIndexer {
             documentCount: prepared.documentCount,
           };
         }
+        await this.repository.checkIndexCapacity?.(prepared.documents);
         const embedder =
           this.embeddingClient ||
           new OpenAIEmbeddingClient({
@@ -199,6 +200,14 @@ export class QuestionIndexer {
           durationMs: Date.now() - started,
         };
       } catch (error) {
+        if (error.indexOutcomeUnknown) {
+          throw Object.assign(failure('QUESTION_INDEX_OUTCOME_UNKNOWN'), {
+            indexOutcomeUnknown: true,
+            indexMayHaveCommitted: true,
+            discardConnection: true,
+            publicationId: pinnedId,
+          });
+        }
         if (pinnedId)
           await this.repository.recordIndexFailure({
             publicationId: pinnedId,

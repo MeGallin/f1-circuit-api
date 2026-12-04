@@ -259,6 +259,8 @@ export class AnalyticsService {
   async loadContext(query, options = {}) {
     const filters = parseFilters(query, options);
     const snapshot = await this.repository.snapshot(filters.snapshotId);
+    if (!snapshot && filters.snapshotId && typeof this.repository.retainedRead === 'function')
+      await this.repository.retainedRead(filters.snapshotId, async () => null);
     if (!snapshot) throw missing();
     const get = (key) => this.repository.get(key, snapshot.id);
     const keys = (prefix) => this.repository.keys(prefix, snapshot.id);

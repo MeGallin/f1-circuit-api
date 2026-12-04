@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PublicationRepository } from './publication.repository.js';
 import { hash } from '../models/dataset.js';
+import { assertPublicationBudget } from '../services/publication-storage-budget.js';
 
 // An unpublished snapshot is updated in bounded transactions. Public readers retain
 // the original snapshot until activation. Existing publications are never pruned.
@@ -10,10 +11,13 @@ export class ArchiveRepository extends PublicationRepository {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      if (this.pool.retentionPolicy?.enabled === true)
+        await client.query('SELECT pg_advisory_xact_lock(7198401)');
       await client.query('SELECT pg_advisory_xact_lock(7198401)');
       let batch = (await client.query('SELECT * FROM archive_batches WHERE id=$1', [id])).rows[0];
       if (!batch) {
         const base = (await super.snapshot())?.id || null;
+        await assertPublicationBudget(client, this.pool.retentionPolicy, base, []);
         const publication = randomUUID();
         await client.query(
           'INSERT INTO publications(id,content_hash,provenance) VALUES($1,$2,$3)',
@@ -107,6 +111,12 @@ export class ArchiveRepository extends PublicationRepository {
     try {
       await client.query('BEGIN');
       const observations = [...this.pendingObservations.values()];
+      if (this.pool.retentionPolicy?.enabled === true)
+        await client.query('SELECT pg_advisory_xact_lock(7198401)');
+      await assertPublicationBudget(client, this.pool.retentionPolicy, null, sets, {
+        aliases,
+        observations,
+      });
       for (let i = 0; i < observations.length; i += 20)
         await client.query(
           'INSERT INTO source_observations SELECT x.id,x.provider,x.version,x."retrievedAt",x.checksum,x.url,x.payload FROM jsonb_to_recordset($1::jsonb) AS x(id text,provider text,version text,"retrievedAt" timestamptz,checksum text,url text,payload jsonb) ON CONFLICT(id) DO NOTHING',
@@ -179,6 +189,11 @@ export class ArchiveRepository extends PublicationRepository {
         this.batch.publication_id,
         hash(manifests),
       ]);
+      if (this.pool.retentionPolicy?.enabled === true)
+        await client.query(
+          "UPDATE publications SET provenance=provenance || jsonb_build_object('retention_class','rolling','retention_parent',$2::text) WHERE id=$1",
+          [this.batch.publication_id, current],
+        );
       await client.query(
         'INSERT INTO current_publication(singleton,publication_id) VALUES(1,$1) ON CONFLICT(singleton) DO UPDATE SET publication_id=EXCLUDED.publication_id',
         [this.batch.publication_id],

@@ -2,6 +2,8 @@ import { validateSchema } from '../schemas/contract.js';
 export function readController(service, operation) {
   return async (req, res) => {
     const result = await service.read(operation, req.validated);
+    if (typeof service.repository?.retainedRead === 'function')
+      await service.repository.retainedRead(result.body?.meta?.snapshotId, async () => null);
     if (result.questionDiagnostics) {
       const diagnostics = result.questionDiagnostics;
       res.set(

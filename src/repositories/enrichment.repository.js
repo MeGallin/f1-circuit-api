@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { PublicationRepository } from './publication.repository.js';
 import { hash } from '../models/dataset.js';
+import {
+  assertPublicationBudget,
+  assertWorkspaceBudget,
+  PUBLICATION_STEADY_LIMIT_BYTES,
+} from '../services/publication-storage-budget.js';
 const allowedOpenF1 = new Set([
   'Lap',
   'PitStop',
@@ -67,6 +72,7 @@ export class EnrichmentRepository extends PublicationRepository {
       )
         throw new Error('Workspace rotation requires explicit retention review.');
       if (!workspace) {
+        await assertWorkspaceBudget(c, this.pool.retentionPolicy, base);
         const id = randomUUID();
         await c.query('INSERT INTO publications(id,content_hash,provenance) VALUES($1,$2,$3)', [
           id,
@@ -178,7 +184,15 @@ export class EnrichmentRepository extends PublicationRepository {
         (await c.query('SELECT pg_database_size(current_database())::text AS bytes')).rows[0].bytes,
       );
       const reserve = Buffer.byteLength(JSON.stringify(sets)) * 4;
-      if (size + reserve >= 450 * 1024 * 1024) throw new Error('Database storage budget reached.');
+      await assertPublicationBudget(c, this.pool.retentionPolicy, null, sets, {
+        aliases,
+        observations: [...this.observations.values()],
+      });
+      const limit =
+        this.pool.retentionPolicy?.enabled === true
+          ? PUBLICATION_STEADY_LIMIT_BYTES
+          : 450 * 1024 * 1024;
+      if (size + reserve >= limit) throw new Error('Database storage budget reached.');
       const existing = new Map(
         (
           await c.query(

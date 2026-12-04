@@ -38,6 +38,13 @@ export function loadConfig(env = process.env) {
     throw new Error('AUTO_SYNC_WINDOW_MS must be an integer of at least 1000ms.');
   if (!Number.isSafeInteger(autoSyncRescanMs) || autoSyncRescanMs < 1000)
     throw new Error('AUTO_SYNC_RESCAN_MS must be an integer of at least 1000ms.');
+  if (
+    env.PUBLICATION_RETENTION_ENABLED !== undefined &&
+    !['true', 'false'].includes(env.PUBLICATION_RETENTION_ENABLED)
+  )
+    throw new Error('PUBLICATION_RETENTION_ENABLED must be true or false.');
+  if (env.PUBLICATION_RETENTION_ENABLED !== 'false' && database.port && database.port !== '5432')
+    throw new Error('Retention requires a session/direct PostgreSQL endpoint on port 5432.');
   return {
     port,
     databaseUrl: env.DATABASE_URL,
@@ -61,5 +68,6 @@ export function loadConfig(env = process.env) {
     autoSyncWindowMs,
     autoSyncRescanMs,
     poolSize: 5,
+    retentionPolicy: { enabled: env.PUBLICATION_RETENTION_ENABLED !== 'false' },
   };
 }

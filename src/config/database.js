@@ -21,7 +21,7 @@ export function createPool(config) {
       throw new Error('Database CA certificate file could not be read.');
     }
   }
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: url.toString(),
     max: config.poolSize,
     ssl: config.databaseSsl ? ssl : false,
@@ -29,4 +29,6 @@ export function createPool(config) {
     idleTimeoutMillis: 30000,
     statement_timeout: 15000,
   });
+  pool.retentionPolicy = config.retentionPolicy || { enabled: false };
+  return pool;
 }

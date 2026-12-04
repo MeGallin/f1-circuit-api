@@ -1,9 +1,22 @@
 import {
+  indexDeltaSource,
+  pruneIndexTarget,
+  transferIndexBatch,
+  retireIndexSource,
+} from '../questions/index-delta.js';
+import {
   QUESTION_EMBEDDING_MODEL,
   QUESTION_EMBEDDING_DIMENSIONS,
   validateEmbedding,
 } from '../providers/openai/embeddings.js';
 import { buildQuestionDocuments } from '../questions/document-builder.js';
+import {
+  assertIndexBudget,
+  budgetedMetadataWrite,
+} from '../services/publication-storage-budget.js';
+import { maintainRollingPublications } from '../services/rolling-retention.js';
+import { verifySessionBackend } from '../services/maintenance-session.js';
+import { ApiError } from '../errors/api-error.js';
 const vectorLiteral = (values) => `[${validateEmbedding(values).join(',')}]`;
 // Full names/aliases remain a separate scoring signal. Generic question and
 // archive vocabulary must not let every Grand Prix outrank a named driver.
@@ -224,14 +237,18 @@ export class QuestionRepository {
           filters,
           limit,
         });
-        return {
-          status: 'semantic',
-          candidates,
-          reasonCode: null,
-          embeddingModel: QUESTION_EMBEDDING_MODEL,
-          dimensions: QUESTION_EMBEDDING_DIMENSIONS,
-          supportedFilters: QUESTION_RETRIEVAL_FILTERS,
-        };
+        if (candidates.length)
+          return {
+            status: 'semantic',
+            candidates,
+            reasonCode: null,
+            embeddingModel: QUESTION_EMBEDDING_MODEL,
+            dimensions: QUESTION_EMBEDDING_DIMENSIONS,
+            supportedFilters: QUESTION_RETRIEVAL_FILTERS,
+          };
+        // Retention can evict this snapshot's cache while the provider is in
+        // flight. Its factual snapshot is still usable by the lexical fallback.
+        reasonCode = 'QUESTION_LEXICAL_ONLY';
       } catch {
         reasonCode = 'QUESTION_EMBEDDING_UNAVAILABLE';
       }
@@ -253,22 +270,104 @@ export class QuestionRepository {
     const client = await this.pool.connect();
     let locked = false;
     let discard = false;
+    const maintain = async () => {
+      try {
+        this.pool.retentionStatus = await maintainRollingPublications(
+          client,
+          this.pool.retentionPolicy,
+          { indexLockOwned: true },
+        );
+      } catch (error) {
+        if (error.discardConnection) discard = true;
+        this.pool.retentionStatus = {
+          status: 'failed',
+          committedRows: error.committedRetirementRows || 0,
+        };
+      }
+    };
     try {
+      if (this.pool.retentionPolicy?.enabled === true) await verifySessionBackend(client);
       const result = await client.query('SELECT pg_try_advisory_lock(7198405) AS locked');
       locked = result.rows[0]?.locked === true;
       if (!locked) return { status: 'busy' };
+      await maintain();
+      if (discard || client.retentionDiscard)
+        throw Object.assign(new Error('Index maintenance session lost.'), {
+          discardConnection: true,
+        });
+      if (
+        this.pool.retentionPolicy?.enabled === true &&
+        ['failed', 'pending', 'legacy-enrollment-required'].includes(
+          this.pool.retentionStatus?.status,
+        )
+      )
+        throw new ApiError(
+          503,
+          'SERVICE_UNAVAILABLE',
+          'Question index retention is still pending.',
+        );
       return await handler();
+    } catch (error) {
+      discard ||= error.discardConnection === true;
+      throw error;
     } finally {
+      if (locked && !discard) await maintain();
       if (locked)
         try {
-          await client.query('SELECT pg_advisory_unlock(7198405)');
+          if (
+            (await client.query('SELECT pg_advisory_unlock(7198405)')).rows[0]
+              ?.pg_advisory_unlock !== true
+          ) {
+            discard = true;
+            this.pool.retentionStatus = {
+              status: 'index-lock-cleanup-discarded',
+              handlerCompleted: true,
+            };
+          }
+        } catch {
+          discard = true;
+        }
+      client.release(discard || client.retentionDiscard === true);
+    }
+  }
+
+  async checkIndexCapacity(documents) {
+    if (this.pool.retentionPolicy?.enabled !== true) return null;
+    const client = await this.pool.connect();
+    let transaction = false,
+      discard = false;
+    try {
+      await client.query('BEGIN');
+      transaction = true;
+      await client.query('SELECT pg_advisory_xact_lock(7198401)');
+      await this.assertCurrentIndexTarget(client, documents[0]?.publicationId);
+      const result = await assertIndexBudget(client, this.pool.retentionPolicy, documents);
+      await client.query('COMMIT');
+      transaction = false;
+      return result;
+    } finally {
+      if (transaction)
+        try {
+          await client.query('ROLLBACK');
         } catch {
           discard = true;
         }
       client.release(discard);
     }
   }
-
+  async assertCurrentIndexTarget(client, publicationId) {
+    const current = await client.query(
+      'SELECT id FROM publications WHERE id=$1 AND id=(SELECT publication_id FROM current_publication WHERE singleton=1)',
+      [publicationId],
+    );
+    if (!current.rows.length)
+      throw Object.assign(
+        new Error('Only the current publication can replace the retained semantic cache.'),
+        {
+          code: 'QUESTION_INDEX_NOT_CURRENT',
+        },
+      );
+  }
   async reusableEmbeddings(hashes) {
     if (!hashes.length) return [];
     const { rows } = await this.pool.query(
@@ -315,16 +414,39 @@ export class QuestionRepository {
     ].includes(errorCode)
       ? errorCode
       : 'QUESTION_INDEX_BUILD_FAILED';
-    await this.pool.query(
-      `INSERT INTO question_index_manifests(publication_id,status,embedding_model,source_hash,error_code,started_at,completed_at) VALUES($1,'failed',$2,$3,$4,now(),now()) ON CONFLICT(publication_id) DO UPDATE SET status=CASE WHEN question_index_manifests.status='ready' THEN 'ready' ELSE 'failed' END,error_code=EXCLUDED.error_code,completed_at=now()`,
-      [publicationId, embeddingModel, sourceHash, safeCode],
+    return this.writeMetadata(
+      (writer) =>
+        writer.query(
+          `INSERT INTO question_index_manifests(publication_id,status,embedding_model,source_hash,error_code,started_at,completed_at) VALUES($1,'failed',$2,$3,$4,now(),now()) ON CONFLICT(publication_id) DO UPDATE SET status=CASE WHEN question_index_manifests.status='ready' THEN 'ready' ELSE 'failed' END,error_code=EXCLUDED.error_code,completed_at=now()`,
+          [publicationId, embeddingModel, sourceHash, safeCode],
+        ),
+      { publicationId, embeddingModel, sourceHash, safeCode },
     );
   }
 
+  async writeMetadata(work, payload) {
+    const client =
+      this.pool.retentionPolicy?.enabled === true ? await this.pool.connect() : this.pool;
+    try {
+      return await budgetedMetadataWrite(client, this.pool.retentionPolicy, work, payload, {
+        skipWhenFull: true,
+      });
+    } catch (error) {
+      if (error.discardConnection) client.retentionDiscard = true;
+      throw error;
+    } finally {
+      if (client !== this.pool) client.release(client.retentionDiscard === true);
+    }
+  }
+
   async clearIndexFailure(publicationId) {
-    await this.pool.query(
-      "UPDATE question_index_manifests SET error_code=NULL WHERE publication_id=$1 AND status='ready'",
-      [publicationId],
+    return this.writeMetadata(
+      (writer) =>
+        writer.query(
+          "UPDATE question_index_manifests SET error_code=NULL WHERE publication_id=$1 AND status='ready'",
+          [publicationId],
+        ),
+      { publicationId },
     );
   }
 
@@ -349,8 +471,24 @@ export class QuestionRepository {
     }
     const client = await this.pool.connect();
     let discard = false;
+    let commitAttempted = false;
     try {
       await client.query('BEGIN');
+      if (this.pool.retentionPolicy?.enabled === true) {
+        await client.query('SELECT pg_advisory_xact_lock(7198401)');
+        await this.assertCurrentIndexTarget(client, publicationId);
+        const retained = await client.query(
+          'SELECT id FROM publications WHERE id=$1 AND id NOT IN(SELECT publication_id FROM archive_activation_holds)',
+          [publicationId],
+        );
+        if (!retained.rows.length)
+          throw Object.assign(new Error('Question index publication expired.'), {
+            code: 'QUESTION_INDEX_PUBLICATION_MISSING',
+          });
+        await assertIndexBudget(client, this.pool.retentionPolicy, documents);
+      }
+      const delta = this.pool.retentionPolicy?.enabled === true;
+      const sourceId = delta ? await indexDeltaSource(client, publicationId, embeddingModel) : null;
       await client.query(
         `INSERT INTO question_index_manifests(publication_id,status,document_count,embedding_model,source_hash,started_at)
          VALUES($1,'building',0,$2,$3,now())
@@ -359,11 +497,13 @@ export class QuestionRepository {
            error_code=NULL,started_at=now(),completed_at=NULL`,
         [publicationId, embeddingModel, sourceHash],
       );
-      await client.query('DELETE FROM question_documents WHERE publication_id=$1', [publicationId]);
+      await pruneIndexTarget(client, publicationId, sourceId, documents);
       for (let i = 0; i < documents.length; i += 100) {
         const batch = documents.slice(i, i + 100);
-        await client.query(
-          `INSERT INTO question_documents(
+        const inserted = await transferIndexBatch(client, publicationId, sourceId, batch);
+        if (inserted.length)
+          await client.query(
+            `INSERT INTO question_documents(
              publication_id,document_id,entity_type,entity_id,dataset_key,title,content,metadata,
              embedding,content_hash,embedding_model
            )
@@ -373,25 +513,35 @@ export class QuestionRepository {
              document_id text,entity_type text,entity_id text,dataset_key text,title text,
              content text,metadata jsonb,embedding jsonb,content_hash text,embedding_model text
            )`,
-          [publicationId, JSON.stringify(batch)],
-        );
+            [publicationId, JSON.stringify(inserted)],
+          );
         await client.query(
           'UPDATE question_index_manifests SET document_count=$2 WHERE publication_id=$1',
           [publicationId, i + batch.length],
         );
       }
+      await retireIndexSource(client, publicationId, sourceId);
       await client.query(
         `UPDATE question_index_manifests
          SET status='ready',document_count=$2,completed_at=now()
          WHERE publication_id=$1`,
         [publicationId, documents.length],
       );
+      commitAttempted = true;
       await client.query('COMMIT');
     } catch (error) {
-      try {
-        await client.query('ROLLBACK');
-      } catch {
+      if (commitAttempted) {
         discard = true;
+        error.indexOutcomeUnknown = true;
+        error.indexMayHaveCommitted = true;
+        error.discardConnection = true;
+      } else {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          discard = true;
+          error.discardConnection = true;
+        }
       }
       throw error;
     } finally {

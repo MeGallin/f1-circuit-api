@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { hash } from '../models/dataset.js';
+import { assertPublicationBudget } from '../services/publication-storage-budget.js';
+import { maintainRollingPublications } from '../services/rolling-retention.js';
+import { ApiError } from '../errors/api-error.js';
 import {
   completeCalendarObservation,
   calendarContentHash,
@@ -19,6 +22,51 @@ async function insertRows(client, sql, rows, suffix = '') {
 export class PublicationRepository {
   constructor(pool) {
     this.pool = pool;
+    this.pendingPublicationObservations = new Map();
+  }
+  async retainedRead(snapshotId, work) {
+    const check = async () => {
+      if (this.pool.retentionPolicy?.enabled !== true || !snapshotId) return;
+      const retired = await this.pool.query(
+        "SELECT id FROM publications WHERE id=$1 AND provenance ? 'retention_retirement'",
+        [snapshotId],
+      );
+      if (retired.rows.length)
+        throw new ApiError(409, 'SNAPSHOT_EXPIRED', 'Restart this view using a current snapshot.');
+    };
+    await check();
+    const result = await work();
+    await check();
+    return result;
+  }
+  get(key, snapshotId) {
+    return this.retainedRead(snapshotId, () => this.readDataset(key, snapshotId));
+  }
+  getMany(keys, snapshotId) {
+    return this.retainedRead(snapshotId, () => this.readDatasets(keys, snapshotId));
+  }
+  keys(prefix, snapshotId) {
+    return this.retainedRead(snapshotId, () => this.readKeys(prefix, snapshotId));
+  }
+  resolve(alias, snapshotId) {
+    return this.retainedRead(snapshotId, () => this.readAlias(alias, snapshotId));
+  }
+  calendarProof(year, calendar, snapshotId) {
+    return this.retainedRead(snapshotId, () => this.readCalendarProof(year, calendar, snapshotId));
+  }
+  evidence(evidenceId, snapshotId) {
+    return this.retainedRead(snapshotId, () => this.readEvidence(evidenceId, snapshotId));
+  }
+  async maintainRetention(client) {
+    let result;
+    try {
+      result = await maintainRollingPublications(client, this.pool.retentionPolicy);
+    } catch (error) {
+      if (error.discardConnection) client.retentionDiscard = true;
+      result = { status: 'failed', committedRows: error.committedRetirementRows || 0 };
+    }
+    this.pool.retentionStatus = result;
+    return result;
   }
   async ready() {
     await this.pool.query('SELECT publication_id FROM current_publication LIMIT 1');
@@ -35,7 +83,7 @@ export class PublicationRepository {
         );
     return result.rows[0] || null;
   }
-  async get(key, snapshotId) {
+  async readDataset(key, snapshotId) {
     const { rows } = await this.pool.query(
       'SELECT * FROM datasets WHERE publication_id=$1 AND key=$2',
       [snapshotId, key],
@@ -55,7 +103,7 @@ export class PublicationRepository {
       items: records.rows.map((x) => x.payload),
     };
   }
-  async getMany(keys, snapshotId) {
+  async readDatasets(keys, snapshotId) {
     const unique = [...new Set(keys)];
     if (!unique.length) return new Map();
     const placeholders = unique.map((_, index) => `$${index + 2}`).join(',');
@@ -85,21 +133,21 @@ export class PublicationRepository {
     for (const row of records.rows) result.get(row.dataset_key)?.items.push(row.payload);
     return result;
   }
-  async keys(prefix, snapshotId) {
+  async readKeys(prefix, snapshotId) {
     const { rows } = await this.pool.query(
       'SELECT key FROM datasets WHERE publication_id=$1 AND starts_with(key,$2) ORDER BY key',
       [snapshotId, prefix],
     );
     return rows.map((x) => x.key);
   }
-  async resolve(alias, snapshotId) {
+  async readAlias(alias, snapshotId) {
     const { rows } = await this.pool.query(
       'SELECT canonical_id FROM entity_aliases WHERE publication_id=$1 AND alias=$2',
       [snapshotId, alias],
     );
     return rows[0]?.canonical_id || null;
   }
-  async calendarProof(year, calendar, snapshotId) {
+  async readCalendarProof(year, calendar, snapshotId) {
     const ids = calendar?.provenance?.observationIds;
     if (
       !Number.isInteger(year) ||
@@ -181,7 +229,7 @@ export class PublicationRepository {
         }
       : { complete: false, reasonCode: 'CALENDAR_COLLECTION_UNPROVEN' };
   }
-  async evidence(evidenceId, snapshotId) {
+  async readEvidence(evidenceId, snapshotId) {
     const { rows } = await this.pool.query(
       'SELECT key FROM datasets WHERE publication_id=$1 AND evidence_id=$2',
       [snapshotId, evidenceId],
@@ -189,42 +237,84 @@ export class PublicationRepository {
     return rows[0] ? this.get(rows[0].key, snapshotId) : null;
   }
   async observation(observation) {
-    await this.pool.query(
-      'INSERT INTO source_observations(id,provider,source_version,retrieved_at,checksum,source_url,payload) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING',
-      [
-        observation.id,
-        observation.provider,
-        observation.version,
-        observation.retrievedAt,
-        observation.checksum,
-        observation.url,
-        JSON.stringify(observation.payload),
-      ],
-    );
+    const bytes = Buffer.byteLength(JSON.stringify(observation));
+    if (
+      bytes > 8000000 ||
+      this.pendingPublicationObservations.size >= 512 ||
+      [...this.pendingPublicationObservations.values()].reduce(
+        (sum, item) => sum + Buffer.byteLength(JSON.stringify(item)),
+        bytes,
+      ) > 64000000
+    )
+      throw new ApiError(
+        503,
+        'SERVICE_UNAVAILABLE',
+        'Source observation staging budget exhausted.',
+      );
+    this.pendingPublicationObservations.set(observation.id, observation);
   }
   async publish(sets, aliases, provenance) {
     const client = await this.pool.connect();
     const id = randomUUID();
+    const observations = [...this.pendingPublicationObservations.values()];
+    let committed = false,
+      commitAttempted = false,
+      released = false;
     try {
+      const maintenance = await this.maintainRetention(client);
+      if (['failed', 'pending', 'legacy-enrollment-required'].includes(maintenance.status))
+        throw new ApiError(
+          503,
+          'SERVICE_UNAVAILABLE',
+          'Publication retention is catching up; retry this refresh.',
+        );
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(7198401)');
       const old = await client.query(
         'SELECT publication_id FROM current_publication WHERE singleton=1',
       );
+      await assertPublicationBudget(
+        client,
+        this.pool.retentionPolicy,
+        old.rows[0]?.publication_id || null,
+        sets,
+        { aliases, provenance, observations },
+      );
+      for (const observation of observations)
+        await client.query(
+          'INSERT INTO source_observations(id,provider,source_version,retrieved_at,checksum,source_url,payload) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING',
+          [
+            observation.id,
+            observation.provider,
+            observation.version,
+            observation.retrievedAt,
+            observation.checksum,
+            observation.url,
+            JSON.stringify(observation.payload),
+          ],
+        );
       await client.query('INSERT INTO publications(id,content_hash,provenance) VALUES($1,$2,$3)', [
         id,
         hash(sets),
-        JSON.stringify(provenance),
+        JSON.stringify(
+          this.pool.retentionPolicy?.enabled === true
+            ? {
+                ...provenance,
+                retention_class: 'rolling',
+                retention_parent: old.rows[0]?.publication_id || null,
+              }
+            : provenance,
+        ),
       ]);
       if (old.rows.length) {
         const previous = old.rows[0].publication_id;
         await client.query(
-          'INSERT INTO datasets SELECT $1,key,schema_name,coverage,verification,evidence_id,metadata FROM datasets WHERE publication_id=$2',
-          [id, previous],
+          'INSERT INTO datasets SELECT $1,key,schema_name,coverage,verification,evidence_id,metadata FROM datasets WHERE publication_id=$2 AND NOT(key=ANY($3::text[]))',
+          [id, previous, sets.map((set) => set.key)],
         );
         await client.query(
-          'INSERT INTO normalized_records SELECT $1,dataset_key,id,ordinal,payload FROM normalized_records WHERE publication_id=$2',
-          [id, previous],
+          'INSERT INTO normalized_records SELECT $1,dataset_key,id,ordinal,payload FROM normalized_records WHERE publication_id=$2 AND NOT(dataset_key=ANY($3::text[]))',
+          [id, previous, sets.map((set) => set.key)],
         );
         await client.query(
           'INSERT INTO entity_aliases SELECT $1,alias,canonical_id FROM entity_aliases WHERE publication_id=$2',
@@ -275,13 +365,42 @@ export class PublicationRepository {
         'INSERT INTO current_publication(singleton,publication_id) VALUES(1,$1) ON CONFLICT(singleton) DO UPDATE SET publication_id=EXCLUDED.publication_id',
         [id],
       );
+      commitAttempted = true;
       await client.query('COMMIT');
+      committed = true;
+      await this.maintainRetention(client);
       return id;
     } catch (error) {
-      await client.query('ROLLBACK');
+      if (commitAttempted && !committed) {
+        error.publicationOutcomeUnknown = true;
+        client.retentionDiscard = true;
+        client.release(true);
+        released = true;
+        // A different connection can establish visibility after an ambiguous
+        // commit acknowledgement, without repeating publication or provider work.
+        if (typeof this.pool.query === 'function')
+          try {
+            const visible = await this.pool.query('SELECT id FROM publications WHERE id=$1', [id]);
+            if (visible.rows.length) {
+              this.pool.retentionStatus = { status: 'pending', publicationReconciled: true };
+              return id;
+            }
+          } catch {
+            /* Preserve unknown outcome and original error. */
+          }
+      }
+      if (!committed && !released)
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          client.retentionDiscard = true;
+        }
       throw error;
     } finally {
-      client.release();
+      for (const observation of observations)
+        if (this.pendingPublicationObservations.get(observation.id) === observation)
+          this.pendingPublicationObservations.delete(observation.id);
+      if (!released) client.release(client.retentionDiscard === true);
     }
   }
 }

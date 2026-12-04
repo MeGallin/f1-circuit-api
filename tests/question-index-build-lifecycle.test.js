@@ -63,6 +63,16 @@ test('index is snapshot pinned, atomic, and repeated source is idempotent', asyn
   assert.equal((await indexer.build()).status, 'unchanged');
   assert.equal(f.state.calls, 1);
 });
+
+test('storage preflight refuses before any embedding provider work', async () => {
+  const f = fixture();
+  f.repository.checkIndexCapacity = async () => {
+    throw new Error('capacity');
+  };
+  await assert.rejects(new QuestionIndexer(f).build());
+  assert.equal(f.state.calls, 0);
+  assert.equal(f.state.saved, null);
+});
 test('concurrent builds acquire lock before any provider work', async () => {
   const f = fixture();
   let resume;

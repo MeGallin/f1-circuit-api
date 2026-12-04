@@ -41,7 +41,10 @@ test('audit retains stable root code and never replaces cause with secondary aud
           audit = values;
           if (secondary === 'audit') throw cleanup;
         }
-        if (sql.includes('pg_advisory_unlock') && secondary === 'unlock') throw cleanup;
+        if (sql.includes('pg_advisory_unlock')) {
+          if (secondary === 'unlock') throw cleanup;
+          return { rows: [{ pg_advisory_unlock: true }] };
+        }
         return { rows: [] };
       },
       release(error) {
