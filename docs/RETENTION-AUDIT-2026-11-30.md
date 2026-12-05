@@ -110,8 +110,7 @@ counts accompany a later failure. Tests are synthetic JavaScript objects, not DB
 
 `publication-storage-budget.js` adds an admission check to ordinary
 PublicationRepository.publish after its publication lock and before any new header
-or clone insertion. Config PUBLICATION_RETENTION_ENABLED defaults false and accepts
-only explicit true/false; .env.example documents it. Existing pool consumers inherit
+or clone insertion. The initial candidate defaulted to false. The deployed configuration defaults to true and accepts only explicit true/false. See the [Render checkpoint](FUTURE-RETENTION-2026-11-30.md#4-december-render-deployment). Existing pool consumers inherit
 the nonsecret policy. Fixed ceilings are 400,000,000 steady bytes and 500,000,000
 estimated peak bytes, with conservative copy/incoming/index/safety reservations.
 Over-budget publishes fail with existing 503 SERVICE_UNAVAILABLE semantics before

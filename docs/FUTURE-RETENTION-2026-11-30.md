@@ -1,12 +1,16 @@
 # Future bounded retention — source checkpoint, 30 November 2026
 
+## 4 December Render deployment
+
+Render deployed API commit `148bb9f` on 4 December 2026. The only new variable is `PUBLICATION_RETENTION_ENABLED`. It defaults to `true` and is explicitly set to `true` on the Render service. Saving it triggered a rebuild and redeploy. Render reported **Deploy succeeded | Live** and `/health/ready` returned HTTP 200. With retention enabled, the database connection must use a session or direct PostgreSQL endpoint on port 5432. [Render deployment](https://dashboard.render.com/web/srv-damhhhbm8hqs73d62b8g/deploys/dep-dc9ikcuc6qcc73bcaik0). The measured Qatar cycle below ran against Supabase before the Render release.
+
 ## 4 December live migration and full cycle
 
 Only migration 007 was applied. A full Qatar replay published once and rebuilt the Ask index with 5,025 existing vectors. The previous active publication became rollback with the same complete record fingerprint. Retention finished and index integrity passed.
 
 Live PostgreSQL allocation was 314,780,819 bytes before migration, 273,362,067 afterward, 354,299,027 at the highest recorded sample and 314,150,035 at completion. Sampling covered operation windows, with maintenance gaps between retry processes. The free-plan headroom was 145,700,973 bytes at the highest recorded sample and 185,849,965 bytes at completion.
 
-Hosted timing exposed duplicate capacity estimation and expensive checks before already-mandatory maintenance. The patches retain session locks, deadline checks and post-maintenance admission. Independent review and 653 automated tests passed. Render continued to run the existing API release. The user retains commit and push authority.
+Hosted timing exposed duplicate capacity estimation and expensive checks before already-mandatory maintenance. The patches retain session locks, deadline checks and post-maintenance admission. Independent review and 653 automated tests passed. At the time of this measured cycle, Render still ran the previous API release. The user retains commit and push authority.
 
 ## 4 December candidate and hosted replay
 
