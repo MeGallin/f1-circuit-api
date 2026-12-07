@@ -69,6 +69,9 @@ test('archive resumes completed rounds and completed batches are idempotent', as
   const repository = {
     batch: { status: 'staging', publication_id: 'stage' },
     steps: new Set(),
+    async get() {
+      return null;
+    },
     done(key) {
       return this.steps.has(key);
     },

@@ -1,3 +1,4 @@
+import { auditSeasonWindow, nextSeasonWindow } from './season-retention.js';
 /** Point-in-time proposals only: there is deliberately no mutation operation. */
 export function planRetention(input) {
   const {
@@ -247,7 +248,7 @@ export async function readRetentionAudit(pool) {
       "SELECT pg_database_size(current_database())::text AS bytes,current_setting('server_version') AS server_version,current_setting('transaction_read_only') AS read_only,now() AS observed_at",
     );
     const publications = await read(
-      "SELECT id,created_at,provenance->>'staging'='true' AS staging FROM publications ORDER BY created_at,id",
+      "SELECT id,created_at,provenance,provenance->>'staging'='true' AS staging FROM publications ORDER BY created_at,id",
     );
     const currents = await read('SELECT publication_id FROM current_publication WHERE singleton=1');
     const holds = (await read('SELECT publication_id FROM archive_activation_holds')).map(
@@ -306,6 +307,15 @@ export async function readRetentionAudit(pool) {
         relations,
         groups,
       });
+    const activeHeader = publications.find((publication) => publication.id === plan.active);
+    const seasonWindow = activeHeader?.provenance?.season_retention || nextSeasonWindow(null, []);
+    const seasonKeys = await client.query('SELECT key FROM datasets WHERE publication_id=$1', [
+      plan.active,
+    ]);
+    const seasonRows = await client.query(
+      "SELECT payload FROM normalized_records WHERE publication_id=$1 AND dataset_key='seasons'",
+      [plan.active],
+    );
     const output = {
       schemaVersion: 1,
       mode: 'DRY_RUN_READ_ONLY',
@@ -321,6 +331,16 @@ export async function readRetentionAudit(pool) {
       relations,
       groups,
       plan,
+      seasonRetention: {
+        ...auditSeasonWindow(
+          seasonKeys.rows.map((row) => row.key),
+          seasonRows.rows.map((row) => row.payload),
+          seasonWindow,
+        ),
+        needsEnrollment: !activeHeader?.provenance?.season_retention,
+        rollbackPreserved: true,
+        sharedEvidenceRequiresSeparateReview: true,
+      },
       feasibility: {
         strict: capacity(plan.protected.map((p) => p.id)),
         hypotheticalAfterApprovedAuditDetachment: capacity(plan.hardRetainedIds),

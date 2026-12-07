@@ -1,3 +1,4 @@
+import { classificationCompleteness } from './classification-coverage.js';
 import Decimal from 'decimal.js';
 import { shape } from '../schemas/contract.js';
 import { dataset, slug } from './dataset.js';
@@ -144,6 +145,7 @@ export function normalizeWeekend(bundle, provenance) {
     `results:${raceSession.id}`,
     'Classification',
     (race.Results || []).map((r, i) => classification({ ...r, _order: i + 1 }, raceSession.id)),
+    { classificationCompleteness: classificationCompleteness(bundle) },
   );
   if (race.Qualifying || race.QualifyingResults?.length) {
     const s = session(

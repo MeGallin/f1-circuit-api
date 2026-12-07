@@ -5,6 +5,7 @@ import { matchingProfiles, resolveEntity } from './entity-resolver.js';
 import { requestData, beforeDeadline } from './request-data.js';
 import { canonicalPlan } from './canonical-plan.js';
 import { recordQuestionTrace } from '../observability/question-trace.js';
+import { validateSeasonWindow, seasonOfKey } from '../services/season-retention.js';
 
 const emptyContext = {
   year: null,
@@ -82,6 +83,31 @@ export async function answerQuestion(service, body, source) {
     return result;
   };
   try {
+    const catalogueWindow = (await stage('seasonRetention', () => helpers.get('seasons')))
+      ?.retentionWindow;
+    const retentionWindow = source.snapshot?.provenance?.season_retention || catalogueWindow;
+    const outside = (year) =>
+      year != null && (year < retentionWindow.fromYear || year > retentionWindow.toYear);
+    const expired = () =>
+      unsupported(
+        service,
+        'SEASON_OUTSIDE_RETENTION',
+        `This publication retains seasons ${retentionWindow.fromYear}–${retentionWindow.toYear}. Request a period within that archive.`,
+      );
+    if (retentionWindow) {
+      validateSeasonWindow(retentionWindow);
+      context.retentionWindow = retentionWindow;
+      helpers.setRetentionWindow(retentionWindow);
+      if (
+        [
+          period.fromYear,
+          period.toYear,
+          seasonOfKey(context.eventId || ''),
+          seasonOfKey(context.sessionId || ''),
+        ].some(outside)
+      )
+        return finish(expired());
+    }
     if (
       /\b(last|latest|most recent)\s+race\b/i.test(text) &&
       /\bwho\s+won\b/i.test(text) &&
@@ -250,6 +276,15 @@ export async function answerQuestion(service, body, source) {
     const checked = validatePlan(input);
     if (!checked.valid) return finish(unsupported(service, checked.reasonCode, checked.message));
     const plan = checked.plan;
+    if (retentionWindow) {
+      if (
+        [plan.fromYear, plan.toYear, plan.comparisonFromYear, plan.comparisonToYear].some(outside)
+      )
+        return finish(expired());
+      plan.fromYear ??= retentionWindow.fromYear;
+      plan.toYear ??= retentionWindow.toYear;
+      if (plan.intent === 'driver_race_wins') plan.intent = 'driver_race_wins_season';
+    }
     helpers.setPeriod({
       fromYear:
         plan.comparisonFromYear !== null

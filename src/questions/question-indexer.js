@@ -67,6 +67,7 @@ export class QuestionIndexer {
     }
     const documents = buildQuestionDocuments({
       publicationId: snapshot.id,
+      retentionWindow: snapshot.provenance?.season_retention,
       sets: sets.filter(Boolean),
     }).sort((a, b) => a.document_id.localeCompare(b.document_id));
     const characters = documents.reduce((sum, doc) => sum + doc.content.length, 0);

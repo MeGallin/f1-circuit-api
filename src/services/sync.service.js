@@ -67,6 +67,69 @@ export class SyncService {
       'jolpica',
     );
   }
+  // Calendar provisioning publishes discovery metadata only. It never imports
+  // result/session/standing facts or treats a calendar as a race publication.
+  async publishSeasonCalendar(year, calendar) {
+    if (
+      !Number.isInteger(year) ||
+      !Array.isArray(calendar?.records) ||
+      !calendar.records.length ||
+      calendar.records.some((race) => Number(race.season) !== year)
+    )
+      throw new Error('Invalid provider season calendar.');
+    const normalized = normalizeWeekend(
+      { calendar: calendar.records, race: calendar.records[0], standings: {} },
+      {
+        retrievedAt: calendar.observations?.at(-1)?.retrievedAt || new Date().toISOString(),
+        sources: [
+          {
+            id: 'jolpica',
+            name: 'jolpica',
+            url: `https://api.jolpi.ca/ergast/f1/${year}.json`,
+            attribution: 'Jolpica F1 / Ergast contributors',
+            version: null,
+          },
+        ],
+      },
+    );
+    normalized.sets = normalized.sets.filter(
+      (set) => set.key === 'seasons' || set.key === `events:${year}`,
+    );
+    // A calendar endpoint is not completion evidence, even if an adapter supplies
+    // embedded results in the record. Preserve only schedule/identity metadata.
+    normalized.sets
+      .find((set) => set.key === `events:${year}`)
+      .items.forEach((row) => {
+        if (row.status === 'completed') row.status = 'unknown';
+        row.features = [];
+      });
+    normalized.sets
+      .find((set) => set.key === 'seasons')
+      .items.forEach((row) => {
+        row.completedCount = 0;
+      });
+    const current = await this.repository.snapshot();
+    if (current) {
+      const previous = await this.repository.get(`events:${year}`, current.id);
+      const seasons = await this.repository.get('seasons', current.id);
+      const events = normalized.sets.find((set) => set.key === `events:${year}`);
+      const old = new Map((previous?.items || []).map((row) => [row.id, row]));
+      events.items = events.items.map((row) =>
+        old.get(row.id)?.status === 'completed' ? old.get(row.id) : row,
+      );
+      const comparable = (items) =>
+        items
+          .map(({ evidenceId: _evidenceId, ...row }) => row)
+          .sort((a, b) => a.id.localeCompare(b.id));
+      if (
+        seasons?.items.some((row) => row.year === year) &&
+        previous &&
+        hash(comparable(previous.items)) === hash(comparable(events.items))
+      )
+        return current.id;
+    }
+    return this.publishSets(normalized, calendar.observations || [], 'jolpica');
+  }
   async publish(bundle, provider, version = null, { preserveExisting = false } = {}) {
     const current = await this.repository.snapshot();
     if (current) {

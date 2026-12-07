@@ -1,3 +1,4 @@
+import { nextSeasonWindow } from '../services/season-retention.js';
 import { Jolpica, DEFAULT_WEEKEND_TIMEOUT_MS } from '../providers/jolpica/client.js';
 import { SyncService } from '../services/sync.service.js';
 import { runSync } from './run-sync.js';
@@ -17,6 +18,28 @@ function eventStart(event) {
   const startsAt = event?.schedule?.startsAt;
   const exact = Date.parse(startsAt || '');
   return Number.isFinite(exact) ? exact : null;
+}
+
+function calendarNeedsRefresh(
+  calendar,
+  now,
+  graceMs = DEFAULT_AUTO_SYNC_GRACE_MS,
+  windowMs = DEFAULT_AUTO_SYNC_WINDOW_MS,
+) {
+  if (!calendar?.items.length) return true;
+  return calendar.items.some((event) => {
+    if (
+      ['completed', 'finished', 'cancelled', 'canceled', 'postponed'].includes(
+        String(event.status).trim().toLowerCase(),
+      ) ||
+      eventStart(event) !== null
+    )
+      return false;
+    const date = Date.parse(event.schedule?.date || '');
+    // A date-only event may start anywhere in its UTC day. Keep refreshing until
+    // even its latest possible watch window has expired; no rapid retry timer.
+    return !Number.isFinite(date) || date + 86400000 + graceMs + windowMs > now.getTime();
+  });
 }
 
 function errorInfo(error, fallbackCode) {
@@ -57,7 +80,7 @@ async function publishedRaceCoverage(repository, event) {
   return { complete: missing.length === 0, missing };
 }
 
-async function currentSeasonEvents(repository, now) {
+async function currentSeasonEvents(repository, now, graceMs, windowMs) {
   const snapshot = await repository.snapshot();
   if (!snapshot) return { snapshot: null, year: null, events: [] };
 
@@ -84,7 +107,12 @@ async function currentSeasonEvents(repository, now) {
         !['cancelled', 'canceled', 'postponed'].includes(String(event.status).trim().toLowerCase()),
     )
     .sort((a, b) => a.startAt - b.startAt || a.round - b.round);
-  return { snapshot, year, events };
+  return {
+    snapshot,
+    year,
+    events,
+    needsCalendarRefresh: calendarNeedsRefresh(calendar, now, graceMs, windowMs),
+  };
 }
 
 export class CurrentSeasonScheduler {
@@ -97,6 +125,7 @@ export class CurrentSeasonScheduler {
     stopTimeoutMs = DEFAULT_AUTO_SYNC_STOP_TIMEOUT_MS,
     repository,
     importRound,
+    provisionSeason = null,
     logger = null,
     now = () => new Date(),
     scheduleTimer = setTimeout,
@@ -123,6 +152,7 @@ export class CurrentSeasonScheduler {
     this.stopTimeoutMs = stopTimeoutMs;
     this.repository = repository;
     this.importRound = importRound;
+    this.provisionSeason = provisionSeason;
     this.logger = logger;
     this.now = now;
     this.scheduleTimer = scheduleTimer;
@@ -234,10 +264,35 @@ export class CurrentSeasonScheduler {
     this.timer?.unref?.();
   }
 
+  armForCalendar(activationAt, needsCalendarRefresh) {
+    if (needsCalendarRefresh && activationAt - this.now().getTime() > this.rescanMs)
+      this.arm(this.rescanMs);
+    else this.armUntil(activationAt);
+  }
+
   async scheduleNext() {
     if (this.stopping) return { status: 'stopped' };
     const currentTime = this.now();
-    const current = await currentSeasonEvents(this.repository, currentTime);
+    let current = await currentSeasonEvents(
+      this.repository,
+      currentTime,
+      this.graceMs,
+      this.windowMs,
+    );
+    const year = currentTime.getUTCFullYear();
+    if (
+      current.snapshot &&
+      this.provisionSeason &&
+      (current.year !== year || current.needsCalendarRefresh)
+    ) {
+      await this.provisionSeason(year);
+      current = await currentSeasonEvents(
+        this.repository,
+        currentTime,
+        this.graceMs,
+        this.windowMs,
+      );
+    }
     if (!current.snapshot) {
       log(
         this.logger,
@@ -279,7 +334,8 @@ export class CurrentSeasonScheduler {
           { ...failure, year: details.year, round: details.round, eventId: details.eventId },
           'Automatic race publication coverage read failed; the previous publication remains active.',
         );
-        if (now < details.activationAt) this.armUntil(details.activationAt);
+        if (now < details.activationAt)
+          this.armForCalendar(details.activationAt, current.needsCalendarRefresh);
         else if (remaining > 0)
           this.arm(Math.min(this.intervalMs, remaining), () => this.triggerWindow(details));
         else this.arm(this.rescanMs);
@@ -292,7 +348,7 @@ export class CurrentSeasonScheduler {
 
       const activationDelay = details.activationAt - currentTime.getTime();
       if (activationDelay > 0) {
-        this.armUntil(details.activationAt);
+        this.armForCalendar(details.activationAt, current.needsCalendarRefresh);
         return {
           status: 'scheduled',
           year: current.year,
@@ -414,7 +470,7 @@ export function createJolpicaSeasonScheduler({
   logger,
   provider = new Jolpica(),
   service = new SyncService(repository),
-  now,
+  now = () => new Date(),
   scheduleTimer,
   cancelTimer,
 }) {
@@ -429,6 +485,30 @@ export function createJolpicaSeasonScheduler({
     now,
     scheduleTimer,
     cancelTimer,
+    provisionSeason: (year) =>
+      runSync(pool, 'jolpica', `calendar:${year}`, async () => {
+        // Recheck under the same import lock as result publication. Concurrent
+        // workers observe the winner's calendar instead of publishing twice.
+        const snapshot = await repository.snapshot();
+        if (!snapshot) return null;
+        const seasons = await repository.get('seasons', snapshot.id);
+        const window =
+          snapshot.provenance?.season_retention ||
+          seasons?.retentionWindow ||
+          nextSeasonWindow(null, []);
+        if (year < window.fromYear || year > window.toYear + 1) return snapshot.id;
+        const existing = await repository.get(`events:${year}`, snapshot.id);
+        if (
+          seasons?.items.some((row) => row.year === year) &&
+          !calendarNeedsRefresh(existing, now(), config.autoSyncGraceMs, config.autoSyncWindowMs)
+        )
+          return snapshot.id;
+        const calendar = await provider.season(year, {
+          signal: AbortSignal.timeout(DEFAULT_WEEKEND_TIMEOUT_MS),
+        });
+        if (!calendar.records.length) return snapshot.id;
+        return service.publishSeasonCalendar(year, calendar);
+      }),
     importRound: ({ year, round }) =>
       runSync(pool, 'jolpica', `${year}:${round}`, async () => {
         const bundle = await provider.weekend(year, round, {

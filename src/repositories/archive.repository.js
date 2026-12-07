@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { applyStagedSeasonRetention } from '../services/season-retention.js';
 import { PublicationRepository } from './publication.repository.js';
 import { hash } from '../models/dataset.js';
 import { assertPublicationBudget } from '../services/publication-storage-budget.js';
@@ -18,10 +19,23 @@ export class ArchiveRepository extends PublicationRepository {
       if (!batch) {
         const base = (await super.snapshot())?.id || null;
         await assertPublicationBudget(client, this.pool.retentionPolicy, base, []);
+        const baseHeader = base
+          ? (await client.query('SELECT provenance FROM publications WHERE id=$1', [base])).rows[0]
+          : null;
         const publication = randomUUID();
         await client.query(
           'INSERT INTO publications(id,content_hash,provenance) VALUES($1,$2,$3)',
-          [publication, hash([id, phase]), JSON.stringify({ archive: id, phase })],
+          [
+            publication,
+            hash([id, phase]),
+            JSON.stringify({
+              archive: id,
+              phase,
+              ...(baseHeader?.provenance?.season_retention
+                ? { season_retention: baseHeader.provenance.season_retention }
+                : {}),
+            }),
+          ],
         );
         if (base) {
           await client.query(
@@ -179,6 +193,7 @@ export class ArchiveRepository extends PublicationRepository {
           .rows[0]?.publication_id || null;
       if (current !== this.batch.base_publication)
         throw new Error('Publication changed during archive; review before activation.');
+      await applyStagedSeasonRetention(client, this.batch.publication_id);
       const manifests = (
         await client.query(
           'SELECT key,evidence_id FROM datasets WHERE publication_id=$1 ORDER BY key',

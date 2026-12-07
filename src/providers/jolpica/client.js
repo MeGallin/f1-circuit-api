@@ -46,7 +46,7 @@ export class Jolpica {
     return { records, observations };
   }
   async season(year, options = {}) {
-    if (!Number.isInteger(year) || year < 1950 || year > new Date().getUTCFullYear())
+    if (!Number.isInteger(year) || year < 1950 || year > new Date().getUTCFullYear() + 1)
       throw new Error('Invalid season.');
     return this.pages(String(year), 'RaceTable', 'Races', undefined, options);
   }

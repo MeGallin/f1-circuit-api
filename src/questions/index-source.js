@@ -100,8 +100,14 @@ export async function projectedIndexDocuments(client, publicationId, incoming = 
     );
   }
   if (sets.size > 10000) throw unavailable('Index projection dataset limit.');
+  let retentionWindow = sets.get('seasons')?.retentionWindow;
+  if (!retentionWindow && publicationId)
+    retentionWindow = (
+      await client.query('SELECT provenance FROM publications WHERE id=$1', [publicationId])
+    ).rows[0]?.provenance?.season_retention;
   const documents = buildQuestionDocuments({
     publicationId: '00000000-0000-0000-0000-000000000000',
+    retentionWindow,
     sets: [...sets.values()],
   });
   if (

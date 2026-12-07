@@ -3,6 +3,7 @@ import { hash } from '../models/dataset.js';
 import { assertPublicationBudget } from '../services/publication-storage-budget.js';
 import { maintainRollingPublications } from '../services/rolling-retention.js';
 import { ApiError } from '../errors/api-error.js';
+import { planSeasonPublication } from '../services/season-retention.js';
 import {
   completeCalendarObservation,
   calendarContentHash,
@@ -75,11 +76,11 @@ export class PublicationRepository {
   async snapshot(id) {
     const result = id
       ? await this.pool.query(
-          "SELECT id,created_at FROM publications WHERE id=$1 AND id NOT IN (SELECT publication_id FROM archive_batches WHERE status='staging') AND id NOT IN (SELECT publication_id FROM archive_activation_holds)",
+          "SELECT id,created_at,provenance FROM publications WHERE id=$1 AND id NOT IN (SELECT publication_id FROM archive_batches WHERE status='staging') AND id NOT IN (SELECT publication_id FROM archive_activation_holds)",
           [id],
         )
       : await this.pool.query(
-          'SELECT p.id,p.created_at FROM publications p JOIN current_publication c ON c.publication_id=p.id WHERE c.singleton=1',
+          'SELECT p.id,p.created_at,p.provenance FROM publications p JOIN current_publication c ON c.publication_id=p.id WHERE c.singleton=1',
         );
     return result.rows[0] || null;
   }
@@ -273,6 +274,15 @@ export class PublicationRepository {
       const old = await client.query(
         'SELECT publication_id FROM current_publication WHERE singleton=1',
       );
+      const seasonPlan = await planSeasonPublication(
+        client,
+        old.rows[0]?.publication_id || null,
+        sets,
+        aliases,
+      );
+      sets = seasonPlan.sets;
+      aliases = seasonPlan.aliases;
+      provenance = { ...provenance, season_retention: seasonPlan.window };
       await assertPublicationBudget(
         client,
         this.pool.retentionPolicy,
@@ -310,15 +320,15 @@ export class PublicationRepository {
         const previous = old.rows[0].publication_id;
         await client.query(
           'INSERT INTO datasets SELECT $1,key,schema_name,coverage,verification,evidence_id,metadata FROM datasets WHERE publication_id=$2 AND NOT(key=ANY($3::text[]))',
-          [id, previous, sets.map((set) => set.key)],
+          [id, previous, [...sets.map((set) => set.key), ...seasonPlan.expiredKeys]],
         );
         await client.query(
           'INSERT INTO normalized_records SELECT $1,dataset_key,id,ordinal,payload FROM normalized_records WHERE publication_id=$2 AND NOT(dataset_key=ANY($3::text[]))',
-          [id, previous, sets.map((set) => set.key)],
+          [id, previous, [...sets.map((set) => set.key), ...seasonPlan.expiredKeys]],
         );
         await client.query(
-          'INSERT INTO entity_aliases SELECT $1,alias,canonical_id FROM entity_aliases WHERE publication_id=$2',
-          [id, previous],
+          'INSERT INTO entity_aliases SELECT $1,alias,canonical_id FROM entity_aliases WHERE publication_id=$2 AND NOT(alias=ANY($3::text[]))',
+          [id, previous, seasonPlan.excludedAliases],
         );
       }
       for (const set of sets) {

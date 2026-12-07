@@ -3,7 +3,7 @@
   "policyVersion": "2.3",
   "scope": "backend",
   "projectKind": "existing",
-  "codyTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca",
+  "codyTaskId": "Cody:season-retention-P1:2026-12-07",
   "stack": {
     "framework": "Existing Express5 API + JavaScript repositories/jobs; future automatic bounded retention/index/publication integration, undeployed",
     "language": "JavaScript ESM; Node22.18.0 pg8.23.0"
@@ -16,6 +16,10 @@
     {
       "source": "docs/FUTURE-RETENTION-2026-11-30.md",
       "summary": "This contract covers current dirty future API/lifecycle source and second-Cody repairs, not a new live release. No18 initial operator inputs edited. Live same68cba93 checkpoint and hosted archive proofs remain separately accepted; native cycle calibration and future parent rendered acceptance remain pending."
+    },
+    {
+      "source": "docs/SEASON-RETENTION-P1-2026-12-07.md",
+      "summary": "Current final review repairs: locked current-year calendar discovery/date-only rescans, prospective metadata only, independently complete provider results before cutoff shift, future-only circuit profile exclusion. Preserve prior dirty work; no release/live authority. Parent final independent acceptance pending."
     }
   ],
   "officialGuidance": [
@@ -47,7 +51,9 @@
           "src/errors/api-error.js",
           "src/models/dataset.js",
           "src/questions/document-builder.js",
-          "src/providers/openai/embeddings.js"
+          "src/providers/openai/embeddings.js",
+          "src/models/normalization.js",
+          "src/models/classification-coverage.js"
         ],
         "importsFrom": []
       },
@@ -87,7 +93,7 @@
           "src/repositories/question.repository.js",
           "src/repositories/snapshot-cache.js"
         ],
-        "importsFrom": ["domain", "budget", "rolling", "initial"]
+        "importsFrom": ["domain", "budget", "rolling", "initial", "season-retention"]
       },
       {
         "id": "indexer",
@@ -98,8 +104,13 @@
       {
         "id": "sync",
         "responsibility": "Importer lifecycle/audit admission and refresh coordination; committed publications are not reported as rollback after maintenance failure",
-        "paths": ["src/jobs/run-sync.js", "src/services/sync.service.js"],
-        "importsFrom": ["budget", "rolling", "repositories", "indexer"]
+        "paths": [
+          "src/jobs/run-sync.js",
+          "src/services/sync.service.js",
+          "src/jobs/current-season-scheduler.js",
+          "src/providers/jolpica/client.js"
+        ],
+        "importsFrom": ["budget", "rolling", "repositories", "indexer", "season-retention"]
       },
       {
         "id": "transport",
@@ -122,6 +133,12 @@
         "id": "index-source",
         "responsibility": "Bounded no-provider current metadata/semantic selection and incoming overlay using existing shared document builder; caller-owned transaction/cursors",
         "paths": ["src/questions/index-source.js"],
+        "importsFrom": ["domain"]
+      },
+      {
+        "id": "season-retention",
+        "responsibility": "Owned high-water window; independently complete Grand Prix classification; prospective calendar; profile/alias filtering and staged activation under existing publication lock",
+        "paths": ["src/services/season-retention.js"],
         "importsFrom": ["domain"]
       }
     ],
@@ -209,42 +226,42 @@
     {
       "id": "lint",
       "category": "lint",
-      "command": "npx eslint src/services/publication-storage-budget.js src/services/rolling-retention.js src/repositories/publication.repository.js src/repositories/question.repository.js src/repositories/archive.repository.js src/repositories/enrichment.repository.js src/services/read.service.js src/services/analytics.service.js src/controllers/read.controller.js src/routes/analytics.js src/jobs/run-sync.js src/jobs/question-index-maintainer.js src/questions/question-indexer.js src/services/sync.service.js src/repositories/snapshot-cache.js src/config/env.js src/config/database.js tests/rolling-retention.test.js tests/publication-storage-budget.test.js tests/question-index-build-lifecycle.test.js tests/question-index-repository-atomic.test.js tests/run-sync.test.js tests/future-retention-repairs.test.js src/questions/index-source.js tests/future-capacity-fixture.js",
+      "command": "npm run lint",
       "coversRules": ["B08", "B11"],
       "purpose": "Final future integration source/tests including actual route/controller/job/config callers; frozen inputs only read",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
     },
     {
       "id": "format",
       "category": "format-check",
-      "command": "npx prettier --check src/services/publication-storage-budget.js src/services/rolling-retention.js src/repositories/publication.repository.js src/repositories/question.repository.js src/repositories/archive.repository.js src/repositories/enrichment.repository.js src/services/read.service.js src/services/analytics.service.js src/controllers/read.controller.js src/routes/analytics.js src/jobs/run-sync.js src/jobs/question-index-maintainer.js src/questions/question-indexer.js src/services/sync.service.js src/repositories/snapshot-cache.js src/config/env.js src/config/database.js tests/rolling-retention.test.js tests/publication-storage-budget.test.js tests/question-index-build-lifecycle.test.js tests/question-index-repository-atomic.test.js tests/run-sync.test.js tests/future-retention-repairs.test.js docs/backend/architecture.json docs/RETENTION-AUDIT-2026-11-30.md docs/FUTURE-RETENTION-2026-11-30.md src/questions/index-source.js tests/future-capacity-fixture.js",
+      "command": "npm run format:check",
       "coversRules": ["B11"],
       "purpose": "Same final future candidate/checkpoint formatting; no frozen file writes",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
     },
     {
       "id": "build",
       "category": "build",
-      "command": "node --check src/services/publication-storage-budget.js && node --check src/services/rolling-retention.js && node --check src/repositories/publication.repository.js && node --check src/repositories/question.repository.js && node --check src/repositories/archive.repository.js && node --check src/repositories/enrichment.repository.js && node --check src/services/read.service.js && node --check src/services/analytics.service.js && node --check src/controllers/read.controller.js && node --check src/routes/analytics.js && node --check src/jobs/run-sync.js && node --check src/jobs/question-index-maintainer.js && node --check src/questions/question-indexer.js && node --check src/services/sync.service.js && node --check src/repositories/snapshot-cache.js && node --check src/config/env.js && node --check src/config/database.js && node --check tests/rolling-retention.test.js && node --check tests/publication-storage-budget.test.js && node --check tests/question-index-build-lifecycle.test.js && node --check tests/question-index-repository-atomic.test.js && node --check tests/run-sync.test.js && node --check tests/future-retention-repairs.test.js && node --check src/questions/index-source.js && node --check tests/future-capacity-fixture.js",
+      "command": "node --check src/jobs/current-season-scheduler.js && node --check src/models/normalization.js && node --check src/models/classification-coverage.js && node --check src/providers/jolpica/client.js && node --check src/services/sync.service.js && node --check src/services/season-retention.js && node --check src/questions/document-builder.js && node --check tests/season-retention-p1.test.js && node --check tests/season-retention.test.js",
       "coversRules": ["B08"],
       "purpose": "Native ESM syntax on final future source and regression inventory; not SQL execution",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
     },
     {
       "id": "test",
       "category": "test",
-      "command": "node --test tests/future-retention-repairs.test.js tests/rolling-retention.test.js tests/publication-storage-budget.test.js tests/question-index-build-lifecycle.test.js tests/question-index-repository-atomic.test.js tests/run-sync.test.js tests/refresh-publication.test.js tests/snapshot-cache.test.js tests/analytics.test.js tests/home-championship-graphics.test.js",
+      "command": "npm test",
       "coversRules": ["B02", "B03", "B04", "B05", "B06", "B09", "B10"],
       "purpose": "18-repair plus independent synthetic expectations for cycle/deadline/commit/workspace plus existing fixture HTTP expiry, sync and index lifecycle. No external SQL/provider calls",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
     },
     {
       "id": "openapi",
@@ -254,7 +271,7 @@
       "purpose": "Validate existing OpenAPI structure/pinned checksum without public network/DB",
       "configuration": ["package.json", "docs/openapi.json", "docs/contract-manifest.json"],
       "capabilities": [],
-      "executorTaskId": "01a22bdd-6e73-7ea2-9f0e-a25a207f50ca"
+      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
     }
   ],
   "tests": {
@@ -340,7 +357,15 @@
       "docs/FUTURE-RETENTION-2026-11-30.md",
       "tests/future-retention-repairs.test.js",
       "src/questions/index-source.js",
-      "tests/future-capacity-fixture.js"
+      "tests/future-capacity-fixture.js",
+      "src/jobs/current-season-scheduler.js",
+      "src/models/normalization.js",
+      "src/models/classification-coverage.js",
+      "src/providers/jolpica/client.js",
+      "src/services/season-retention.js",
+      "src/questions/document-builder.js",
+      "tests/season-retention-p1.test.js",
+      "tests/season-retention.test.js"
     ],
     "behavior": {
       "api": true,
@@ -364,7 +389,9 @@
           "src/services/publication-storage-budget.js",
           "src/services/rolling-retention.js",
           "src/repositories/question.repository.js",
-          "src/questions/index-source.js"
+          "src/questions/index-source.js",
+          "src/models/classification-coverage.js",
+          "src/services/season-retention.js"
         ]
       },
       {
@@ -391,7 +418,10 @@
           "src/services/publication-storage-budget.js",
           "src/services/rolling-retention.js",
           "src/questions/question-indexer.js",
-          "src/questions/index-source.js"
+          "src/questions/index-source.js",
+          "src/services/season-retention.js",
+          "src/jobs/current-season-scheduler.js",
+          "src/models/classification-coverage.js"
         ]
       },
       {
@@ -408,7 +438,7 @@
       {
         "kind": "migrations",
         "applicable": true,
-        "reason": "Existing001–006 PK/RLS/vector/schema remain; no migration or index DDL change by this future worker",
+        "reason": "Existing001\u00e2\u20ac\u201c006 PK/RLS/vector/schema remain; no migration or index DDL change by this future worker",
         "paths": ["supabase/migrations"]
       },
       {
@@ -474,6 +504,11 @@
         {
           "id": "NEG-EXPIRY",
           "requirement": "Retired snapshot during read/304/Home/analytics rejects409; protected data context preserved",
+          "commandId": "test"
+        },
+        {
+          "id": "NEG-SEASON-P1",
+          "requirement": "Partial result prefixes and missing/inconsistent pagination cannot shift the window; no sprint/qualifying/weather/lap/standing-only advancement. Missing-year and date-only discovery including coverage-failure rescans remain bounded; future-only circuit profiles never reach deterministic Ask.",
           "commandId": "test"
         }
       ],

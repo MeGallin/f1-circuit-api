@@ -1,4 +1,5 @@
 import { finalizeArchiveCoverage } from './archive-coverage.js';
+import { nextSeasonWindow } from '../services/season-retention.js';
 
 // Season-wide queries avoid re-fetching the calendar and result pages for every round.
 export async function seasonBackbone(provider, year) {
@@ -33,7 +34,13 @@ export async function archiveJolpica({
   const catalogue = await provider.seasons();
   repository.step = 'jolpica:catalogue';
   if (!repository.done(repository.step)) await service.publishSeasonCatalogue(catalogue);
-  const years = catalogue.records.map((r) => Number(r.season)).sort((a, b) => b - a);
+  const window = (await repository.get('seasons'))?.retentionWindow || nextSeasonWindow(null, []);
+  // A provider catalogue can advertise future seasons; it does not advance the
+  // public window. Actual nonempty facts are assessed at publication activation.
+  const years = catalogue.records
+    .map((r) => Number(r.season))
+    .filter((year) => year >= window.fromYear)
+    .sort((a, b) => b - a);
   for (const year of years) {
     const data = await seasonBackbone(provider, year);
     progress({ phase, year, events: data.races.length, status: 'season-ready' });

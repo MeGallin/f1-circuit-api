@@ -1,3 +1,4 @@
+import { includesSeason } from '../services/season-retention.js';
 // SQL retains its own statement timeout. This bounds the caller's remaining
 // budget without claiming to cancel an already executing PostgreSQL statement.
 export async function beforeDeadline(deadline, run) {
@@ -27,6 +28,7 @@ export async function beforeDeadline(deadline, run) {
 
 // All cache keys and reads belong to one immutable publication and one request.
 export function requestData(repository, snapshot, source, period, deadline) {
+  let retentionWindow = null;
   const values = new Map();
   const lists = new Map();
   const proofs = new Map();
@@ -39,6 +41,7 @@ export function requestData(repository, snapshot, source, period, deadline) {
   };
   const get = (key) => {
     check();
+    if (retentionWindow && !includesSeason(key, retentionWindow)) return Promise.resolve(null);
     if (!values.has(key))
       values.set(
         key,
@@ -53,6 +56,7 @@ export function requestData(repository, snapshot, source, period, deadline) {
         prefix,
         (async () => {
           let list = await beforeDeadline(deadline, () => source.keys(prefix));
+          if (retentionWindow) list = list.filter((key) => includesSeason(key, retentionWindow));
           if (period.fromYear !== null && /^(results|qualifying|events|standings):/.test(prefix))
             list = list.filter((key) => {
               const match = key.match(/(?:event:|events:|standings:)(\d{4})(?=:|$)/);
@@ -79,6 +83,10 @@ export function requestData(repository, snapshot, source, period, deadline) {
   return {
     get,
     keys,
+    setRetentionWindow(window) {
+      retentionWindow = window;
+      lists.clear();
+    },
     async calendarProof(year, calendar) {
       check();
       if (!proofs.has(year))

@@ -1,4 +1,5 @@
 import { hash } from '../models/dataset.js';
+import { includesSeason, validateSeasonWindow } from '../services/season-retention.js';
 
 const displayName = (item) =>
   item?.entity?.displayName || item?.displayName || item?.name || item?.event?.name || item?.id;
@@ -83,9 +84,25 @@ function entityType(key, item) {
   return key.split(':')[0] || 'record';
 }
 
-export function buildQuestionDocuments({ publicationId, sets }) {
+export function buildQuestionDocuments({ publicationId, sets, retentionWindow = null }) {
   const documents = [];
+  const window = retentionWindow || sets.find((set) => set.key === 'seasons')?.retentionWindow;
+  if (window) validateSeasonWindow(window);
+  const retainedCircuits = new Set();
+  const futureCircuits = new Set();
+  for (const set of sets.filter((set) => /^events?:/.test(set.key))) {
+    const target = window && !includesSeason(set.key, window) ? futureCircuits : retainedCircuits;
+    for (const row of set.items || []) {
+      const id = row.circuit?.id || row.event?.circuit?.id;
+      if (id) target.add(id);
+    }
+  }
   for (const set of sets) {
+    // Catalogue/calendar discovery is operational metadata, not Ask evidence.
+    if (window && set.key === 'seasons') continue;
+    const circuitId = set.key.replace(/^(profile:|layouts:)/, '');
+    if (window && futureCircuits.has(circuitId) && !retainedCircuits.has(circuitId)) continue;
+    if (window && !includesSeason(set.key, window)) continue;
     // Raw result/session rows remain relational query data. Embedding tens of
     // thousands of facts would add cost without improving entity resolution;
     // the exact executors query those rows directly. Index a compact dataset
