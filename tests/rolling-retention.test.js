@@ -36,6 +36,117 @@ const foreignKeys = [
   ],
 ].map(([source_table, definition]) => ({ schema_name: 'public', source_table, definition }));
 
+test('fresh runners complete admissible retention despite hosted SET/FETCH latency', async (t) => {
+  let clock = 0;
+  t.mock.method(Date, 'now', () => clock);
+  for (const unsafe of [false, false, true]) {
+    let measured = 0,
+      timeout = 0;
+    const calls = [];
+    const respond = capacityResponder(() =>
+      capacityMeasurement({ bytes: unsafe ? '499000000' : '314166419' }),
+    );
+    const client = {
+      query: async (sql, args) => {
+        calls.push(sql);
+        clock += 140; // Include SET as well as FETCH and session/lock round trips.
+        if (sql.includes('set_config')) timeout = Number.parseInt(args[0]);
+        if (sql.includes('AS capacity_pools')) {
+          measured++;
+          // Native measurement was 13s; allow realistic tail latency beyond 15s.
+          assert.ok(timeout >= 16000, 'capacity read needs adequate statement time');
+          clock += 16000;
+        }
+        if (sql.startsWith('FETCH FORWARD 100 FROM capacity_metadata')) clock += 2200;
+        const capacity = respond(sql);
+        if (capacity) return capacity;
+        if (sql.includes('SELECT pg_backend_pid()')) return { rows: [{ pid: 123 }] };
+        if (sql.includes('FROM pg_locks')) return { rows: [{ locks: 2 }] };
+        if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] };
+        if (sql.includes('pg_advisory_unlock')) return { rows: [{ pg_advisory_unlock: true }] };
+        if (sql.includes('FROM pg_constraint')) return { rows: foreignKeys };
+        if (sql.includes('AS parent FROM publications'))
+          return { rows: [{ id: 'active', parent: 'rollback' }] };
+        if (sql.startsWith('SELECT m.publication_id'))
+          return { rows: [{ publication_id: 'active' }] };
+        return { rows: [] };
+      },
+    };
+    // Deliberately fresh policy each time: Actions cannot retain in-memory progress.
+    const result = await maintainRollingPublications(client, { enabled: true });
+    assert.equal(result.status, unsafe ? 'pending' : 'complete');
+    if (unsafe) assert.equal(result.reason, 'CYCLE_CAPACITY_REQUIRES_REVIEW');
+    else {
+      assert.equal(measured, 1, 'do not repeat an unchanged locked projection');
+      assert.ok(!calls.some((sql) => /^(VACUUM|REINDEX|INSERT|UPDATE|DELETE)/.test(sql)));
+    }
+    assert.ok(calls.includes('RESET statement_timeout'));
+    assert.equal(calls.filter((sql) => sql.includes('pg_advisory_unlock')).length, 2);
+  }
+});
+
+test('capacity phase has a finite aggregate deadline and cleans up without admitting writes', async (t) => {
+  let clock = 0;
+  t.mock.method(Date, 'now', () => clock);
+  const calls = [];
+  const respond = capacityResponder();
+  const client = {
+    query: async (sql) => {
+      calls.push(sql);
+      if (sql.includes('AS capacity_pools')) clock += 61000;
+      const capacity = respond(sql);
+      if (capacity) return capacity;
+      if (sql.includes('SELECT pg_backend_pid()')) return { rows: [{ pid: 123 }] };
+      if (sql.includes('FROM pg_locks')) return { rows: [{ locks: 2 }] };
+      if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] };
+      if (sql.includes('pg_advisory_unlock')) return { rows: [{ pg_advisory_unlock: true }] };
+      if (sql.includes('FROM pg_constraint')) return { rows: foreignKeys };
+      if (sql.includes('AS parent FROM publications'))
+        return { rows: [{ id: 'active', parent: 'rollback' }] };
+      return { rows: [] };
+    },
+  };
+  const result = await maintainRollingPublications(client, { enabled: true });
+  assert.equal(result.status, 'pending');
+  assert.equal(result.reason, 'DEADLINE');
+  assert.ok(calls.includes('ROLLBACK'));
+  assert.ok(calls.includes('RESET statement_timeout'));
+  assert.ok(!calls.some((sql) => /^(INSERT|UPDATE|DELETE)/.test(sql)));
+});
+
+test('post-maintenance measurement shares the capacity budget instead of restarting it', async (t) => {
+  let clock = 0,
+    measurements = 0;
+  t.mock.method(Date, 'now', () => clock);
+  const respond = capacityResponder(() => capacityMeasurement({ bytes: '335000000' }));
+  const calls = [];
+  const client = {
+    query: async (sql) => {
+      calls.push(sql);
+      if (sql.includes('AS capacity_pools')) {
+        measurements++;
+        clock += 25000;
+      }
+      if (sql.startsWith('FETCH FORWARD 100 FROM capacity_metadata')) clock += 3500;
+      const capacity = respond(sql);
+      if (capacity) return capacity;
+      if (sql.includes('SELECT pg_backend_pid()')) return { rows: [{ pid: 123 }] };
+      if (sql.includes('FROM pg_locks')) return { rows: [{ locks: 2 }] };
+      if (sql.includes('pg_try_advisory_lock')) return { rows: [{ locked: true }] };
+      if (sql.includes('pg_advisory_unlock')) return { rows: [{ pg_advisory_unlock: true }] };
+      if (sql.includes('FROM pg_constraint')) return { rows: foreignKeys };
+      if (sql.includes('AS parent FROM publications'))
+        return { rows: [{ id: 'active', parent: 'rollback' }] };
+      return { rows: [] };
+    },
+  };
+  const result = await maintainRollingPublications(client, { enabled: true });
+  assert.equal(measurements, 2);
+  assert.ok(calls.some((sql) => sql.startsWith('VACUUM')));
+  assert.equal(result.status, 'pending');
+  assert.equal(result.reason, 'DEADLINE');
+});
+
 test('final rolling admission uses eligible vector reuse and refuses an ineligible donor', async () => {
   for (const eligible of [true, false]) {
     const respond = capacityResponder(() => capacityMeasurement({ bytes: '335000000' }));

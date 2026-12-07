@@ -1,5 +1,9 @@
 # Future bounded retention — source checkpoint, 30 November 2026
 
+## 7 December race scheduler retention fix
+
+The retention gate now gives full-cycle capacity sizing a separate read-only allowance of 60 seconds total and up to 30 seconds per statement. The existing physical maintenance window remains 20 seconds with a 15-second statement cap. Session locks and capacity thresholds remain in force across both phases. Verified against the hosted archive in read-only mode. This source fix is pending release.
+
 ## 4 December Render deployment
 
 Render deployed API commit `148bb9f` on 4 December 2026. The only new variable is `PUBLICATION_RETENTION_ENABLED`. It defaults to `true` and is explicitly set to `true` on the Render service. Saving it triggered a rebuild and redeploy. Render reported **Deploy succeeded | Live** and `/health/ready` returned HTTP 200. With retention enabled, the database connection must use a session or direct PostgreSQL endpoint on port 5432. [Render deployment](https://dashboard.render.com/web/srv-damhhhbm8hqs73d62b8g/deploys/dep-dc9ikcuc6qcc73bcaik0). The measured Qatar cycle below ran against Supabase before the Render release.

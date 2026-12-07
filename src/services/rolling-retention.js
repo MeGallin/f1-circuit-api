@@ -41,12 +41,22 @@ export async function maintainRollingPublications(
   const acquired = [];
   let transaction = false;
   const started = Date.now();
+  // Read-only full-cycle projection includes many SET/FETCH round trips. Keep
+  // its aggregate budget separate from bounded mutation/physical maintenance.
+  const capacityDeadlineMs = 60000;
+  let capacityStarted = null,
+    capacityElapsed = 0;
   let rowsDeleted = 0;
   let backendPid;
   let sessionTimeoutChanged = false;
   let primaryError = null,
     cleanupError = null;
-  const remaining = () => Math.floor(deadlineMs - (Date.now() - started));
+  const remaining = () =>
+    Math.floor(
+      capacityStarted === null
+        ? deadlineMs - (Date.now() - started - capacityElapsed)
+        : capacityDeadlineMs - capacityElapsed - (Date.now() - capacityStarted),
+    );
   const deadlineError = () =>
     Object.assign(new Error('Rolling retention deadline exhausted'), {
       retentionDeadline: true,
@@ -55,7 +65,7 @@ export async function maintainRollingPublications(
     const milliseconds = remaining();
     if (milliseconds <= 0) throw deadlineError();
     await client.query("SELECT set_config('statement_timeout',$1,$2)", [
-      `${Math.min(15000, milliseconds)}ms`,
+      `${Math.min(capacityStarted === null ? 15000 : 30000, milliseconds)}ms`,
       local,
     ]);
     if (!local) sessionTimeoutChanged = true;
@@ -94,6 +104,30 @@ export async function maintainRollingPublications(
       throw error;
     }
     transaction = false;
+  };
+  const measureCycle = async () => {
+    capacityStarted = Date.now();
+    try {
+      await begin();
+      const measured = await measureCycleCapacity(identityClient);
+      const documents = await projectedIndexDocuments(identityClient, measured.sourcePublicationId);
+      const cycle = projectCycleCapacity(measured, {
+        replacementIndexBytes: indexAllocationBytes(documents),
+        reusableVectorBytes: await reusableIndexVectorBytes(identityClient, documents),
+      });
+      if (remaining() <= 0) throw deadlineError();
+      await client.query('ROLLBACK');
+      transaction = false;
+      if (remaining() <= 0) throw deadlineError();
+      return cycle;
+    } catch (error) {
+      // Preserve exhaustion when returning to the separate maintenance clock.
+      if (error.code === '57014' && remaining() <= 0) error.retentionDeadline = true;
+      throw error;
+    } finally {
+      capacityElapsed += Date.now() - capacityStarted;
+      capacityStarted = null;
+    }
   };
   const execute = async () => {
     try {
@@ -217,18 +251,7 @@ export async function maintainRollingPublications(
         requiresPhysical = bytes >= 360000000;
       }
       if (!requiresPhysical) {
-        await begin();
-        const capacity = await measureCycleCapacity(identityClient);
-        const preliminaryDocuments = await projectedIndexDocuments(
-          identityClient,
-          capacity.sourcePublicationId,
-        );
-        preliminaryCycle = projectCycleCapacity(capacity, {
-          replacementIndexBytes: indexAllocationBytes(preliminaryDocuments),
-          reusableVectorBytes: await reusableIndexVectorBytes(identityClient, preliminaryDocuments),
-        });
-        await client.query('ROLLBACK');
-        transaction = false;
+        preliminaryCycle = await measureCycle();
         requiresPhysical = !preliminaryCycle.admissible;
       }
       let storageChangedAfterMeasurement = false;
@@ -236,12 +259,12 @@ export async function maintainRollingPublications(
         if (rowsDeleted) policy.maintenanceProgress = { vacuum: 0, indexes: [] };
         const progress = (policy.maintenanceProgress ||= { vacuum: 0, indexes: [] });
         const remainingTimeout = async () => {
-          const remaining = Math.floor(deadlineMs - (Date.now() - started));
-          if (remaining <= 0) return false;
+          const milliseconds = remaining();
+          if (milliseconds <= 0) return false;
           await client.query("SELECT set_config('statement_timeout',$1,false)", [
-            `${Math.min(15000, remaining)}ms`,
+            `${Math.min(15000, milliseconds)}ms`,
           ]);
-          return true;
+          return remaining() > 0;
         };
         // Plain vacuum reuses space; it never rewrites a table. Bound every command
         // and preserve committed publication success if maintenance later fails.
@@ -283,7 +306,7 @@ export async function maintainRollingPublications(
           for (const index of indexes) {
             if (progress.indexes.includes(index.name)) continue;
             if (!names.has(index.name)) throw new Error('Unknown retention index');
-            if (Date.now() - started > deadlineMs) return { status: 'pending', rowsDeleted };
+            if (remaining() <= 0) return { status: 'pending', rowsDeleted };
             const size = Number(index.bytes);
             const currentSize = Number(
               (await metadata('SELECT pg_database_size(current_database())::text AS bytes')).rows[0]
@@ -325,18 +348,7 @@ export async function maintainRollingPublications(
       // current; repeating it can exhaust the deadline without making progress.
       let cycle = preliminaryCycle;
       if (storageChangedAfterMeasurement || preliminaryCycle === null) {
-        await begin();
-        const measured = await measureCycleCapacity(identityClient);
-        const documents = await projectedIndexDocuments(
-          identityClient,
-          measured.sourcePublicationId,
-        );
-        cycle = projectCycleCapacity(measured, {
-          replacementIndexBytes: indexAllocationBytes(documents),
-          reusableVectorBytes: await reusableIndexVectorBytes(identityClient, documents),
-        });
-        await client.query('ROLLBACK');
-        transaction = false;
+        cycle = await measureCycle();
       } else {
         await assertBackendIdentity(identityClient, backendPid);
         await assertHeldLocks(identityClient, [7198405, 7198401]);
