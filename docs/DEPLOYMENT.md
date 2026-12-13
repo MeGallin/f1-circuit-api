@@ -17,6 +17,12 @@ API deployment. Reloading [Render settings](https://dashboard.render.com/web/srv
 confirmed both the saved mode and the watched branch. Render still listed
 API revision `b711958` as live when the setting was verified.
 
+If a push to `main` produces no event with **On Commit** enabled, check the
+existing Render GitHub App installation. On 13 December 2026,
+`MeGallin/f1-circuit-api` was missing from its selected repositories.
+Adding the API repository restored the app's access. Keep repository access
+scoped to the selected repositories. [Render GitHub troubleshooting](https://render.com/docs/git-provider#fixing-github-app-permissions).
+
 After a push, use the [Render deploy list](https://dashboard.render.com/web/srv-damhhhbm8hqs73d62b8g/deploys)
 to confirm the expected commit is **Live**, then check
 [`/health/ready`](https://f1-circuit-api.onrender.com/health/ready).
