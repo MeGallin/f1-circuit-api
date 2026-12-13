@@ -2,7 +2,13 @@
 
 Backend repository for the F1 Circuit historical and post-race application.
 
-## Latest uncommitted review — 9 October 2026
+## Local API review — 12 December 2026
+
+See [API review and recovery notes](docs/API-REVIEW-2026-12-12.md) for changes to
+race checks, publication safety, archive reads and UTC filtering. This checkpoint
+requires no migration, dependency update or new environment variable.
+
+## Historical review — 9 October 2026
 
 [Current findings and exact verification](../client/docs/SENIOR-REVIEW-2026-10-09.md):
 210 API tests, lint/format, OpenAPI/checksum and fixture-only Newman117/197 passed.

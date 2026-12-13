@@ -16,6 +16,7 @@ import {
   indexAllocationBytes,
 } from './publication-storage-budget.js';
 import { reusableIndexVectorBytes } from '../questions/index-delta.js';
+import { tryAdvisoryLock } from './advisory-lock.js';
 
 export function rollingRoots(active, rollback, refs) {
   if (!active || !rollback || active === rollback)
@@ -133,7 +134,11 @@ export async function maintainRollingPublications(
     try {
       backendPid = await verifySessionBackend(identityClient);
       for (const key of indexLockOwned ? [7198401] : [7198405, 7198401]) {
-        if (!(await metadata('SELECT pg_try_advisory_lock($1) AS locked', [key])).rows[0]?.locked)
+        if (
+          !(await tryAdvisoryLock(client, () =>
+            metadata('SELECT pg_try_advisory_lock($1) AS locked', [key]),
+          ))
+        )
           return { status: 'busy' };
         acquired.push(key);
       }
@@ -366,7 +371,8 @@ export async function maintainRollingPublications(
         }
       if (
         (error.retentionDeadline || (error.code === '57014' && remaining() <= 0)) &&
-        !error.discardConnection
+        !error.discardConnection &&
+        !client.retentionDiscard
       )
         return { status: 'pending', rowsDeleted, reason: 'DEADLINE' };
       primaryError = error;

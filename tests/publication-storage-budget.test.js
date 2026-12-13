@@ -53,13 +53,16 @@ test('rejected changed-observation refreshes leave no independently persisted ra
   });
   repository.maintainRetention = async () => ({ status: 'complete' });
   for (let i = 0; i < 3; i++) {
-    await repository.observation({
+    const observation = {
       id: `changed-${i}`,
       provider: 'synthetic',
       payload: { value: i },
+    };
+    await assert.rejects(repository.publish([], {}, {}, [observation]), {
+      code: 'SERVICE_UNAVAILABLE',
     });
-    await assert.rejects(repository.publish([], {}, {}), { code: 'SERVICE_UNAVAILABLE' });
-    assert.equal(repository.pendingPublicationObservations.size, 0);
+    assert.ok(calls.includes('BEGIN'));
+    assert.ok(calls.includes('ROLLBACK'));
   }
   assert.ok(!calls.some((sql) => sql.startsWith('INSERT')));
 });

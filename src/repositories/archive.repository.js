@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { rollbackAfterFailure } from '../services/transaction-cleanup.js';
 import { applyStagedSeasonRetention } from '../services/season-retention.js';
 import { PublicationRepository } from './publication.repository.js';
 import { hash } from '../models/dataset.js';
 import { assertPublicationBudget } from '../services/publication-storage-budget.js';
+import { uniqueObservations } from './publication-observations.js';
 
 // An unpublished snapshot is updated in bounded transactions. Public readers retain
 // the original snapshot until activation. Existing publications are never pruned.
@@ -62,10 +64,10 @@ export class ArchiveRepository extends PublicationRepository {
       this.batch = batch;
       await client.query('COMMIT');
     } catch (error) {
-      await client.query('ROLLBACK');
+      await rollbackAfterFailure(client);
       throw error;
     } finally {
-      client.release();
+      client.release(client.retentionDiscard === true);
     }
     this.cached = new Map();
     this.pendingObservations = new Map();
@@ -102,9 +104,8 @@ export class ArchiveRepository extends PublicationRepository {
   async observation(value) {
     if (!this.observed.has(value.id)) this.pendingObservations.set(value.id, value);
   }
-  async publish(sets, aliases) {
+  async publish(sets, aliases, _context, incoming = []) {
     if (this.batch.status !== 'staging') throw new Error('Completed archives are immutable.');
-    const client = await this.pool.connect();
     const publication = this.batch.publication_id;
     const metadata = sets.map(({ items: _items, ...s }) => ({
       key: s.key,
@@ -122,6 +123,8 @@ export class ArchiveRepository extends PublicationRepository {
         payload,
       })),
     );
+    for (const observation of uniqueObservations(incoming)) await this.observation(observation);
+    const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const observations = [...this.pendingObservations.values()];
@@ -170,10 +173,10 @@ export class ArchiveRepository extends PublicationRepository {
         );
       await client.query('COMMIT');
     } catch (error) {
-      await client.query('ROLLBACK');
+      await rollbackAfterFailure(client);
       throw error;
     } finally {
-      client.release();
+      client.release(client.retentionDiscard === true);
     }
     for (const s of sets) this.cached.set(s.key, structuredClone(s));
     for (const id of this.pendingObservations.keys()) this.observed.add(id);
@@ -221,10 +224,10 @@ export class ArchiveRepository extends PublicationRepository {
       this.batch.status = 'completed';
       return this.batch.publication_id;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await rollbackAfterFailure(client);
       throw error;
     } finally {
-      client.release();
+      client.release(client.retentionDiscard === true);
     }
   }
 }

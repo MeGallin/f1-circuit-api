@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { rollbackAfterFailure } from '../services/transaction-cleanup.js';
 import { PublicationRepository } from './publication.repository.js';
 import { hash } from '../models/dataset.js';
+import { uniqueObservations } from './publication-observations.js';
 import {
   assertPublicationBudget,
   assertWorkspaceBudget,
@@ -103,10 +105,10 @@ export class EnrichmentRepository extends PublicationRepository {
       this.workspace = workspace;
       return workspace;
     } catch (error) {
-      await c.query('ROLLBACK');
+      await rollbackAfterFailure(c);
       throw error;
     } finally {
-      c.release();
+      c.release(c.retentionDiscard === true);
     }
   }
   async snapshot() {
@@ -142,7 +144,7 @@ export class EnrichmentRepository extends PublicationRepository {
   async activate() {
     throw new Error('Enrichment activation requires a separate reviewed manifest-aware release.');
   }
-  async publish(sets, aliases, context = {}) {
+  async publish(sets, aliases, context = {}, incoming = []) {
     const provider = context.provider || 'openf1';
     const allowed = provider === 'f1db' ? allowedF1db : allowedOpenF1;
     if (provider === 'f1db' && !context.namespace)
@@ -161,8 +163,9 @@ export class EnrichmentRepository extends PublicationRepository {
       throw new Error('Unsupported enrichment dataset; telemetry is not persisted.');
     if (Object.keys(aliases).length)
       throw new Error('Enrichment must preserve existing canonical identities.');
-    const c = await this.pool.connect(),
-      id = this.workspace.publication_id;
+    const id = this.workspace.publication_id;
+    for (const observation of uniqueObservations(incoming)) await this.observation(observation);
+    const c = await this.pool.connect();
     try {
       await c.query('BEGIN');
       await c.query('SELECT pg_advisory_xact_lock(7198401)');
@@ -300,10 +303,10 @@ export class EnrichmentRepository extends PublicationRepository {
       this.observations.clear();
       return id;
     } catch (error) {
-      await c.query('ROLLBACK');
+      await rollbackAfterFailure(c);
       throw error;
     } finally {
-      c.release();
+      c.release(c.retentionDiscard === true);
     }
   }
 }

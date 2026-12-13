@@ -2,7 +2,7 @@ import { nextSeasonWindow } from '../services/season-retention.js';
 import { Jolpica, DEFAULT_WEEKEND_TIMEOUT_MS } from '../providers/jolpica/client.js';
 import { SyncService } from '../services/sync.service.js';
 import { runSync } from './run-sync.js';
-import { safeSyncError } from '../observability/sync-error.js';
+import { safeSyncError, PUBLICATION_UNKNOWN_MESSAGE } from '../observability/sync-error.js';
 
 export const DEFAULT_AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
 export const DEFAULT_AUTO_SYNC_GRACE_MS = 6 * 60 * 60 * 1000;
@@ -200,7 +200,9 @@ export class CurrentSeasonScheduler {
           this.logger,
           'error',
           details,
-          'Automatic race scheduling failed; the previous publication remains active.',
+          error?.publicationOutcomeUnknown
+            ? PUBLICATION_UNKNOWN_MESSAGE
+            : 'Automatic race scheduling failed; the previous publication remains active.',
         );
         if (!this.stopping) this.arm(this.rescanMs);
         return { status: 'failed', error: details };
@@ -222,7 +224,9 @@ export class CurrentSeasonScheduler {
           this.logger,
           'error',
           { ...details, year: event.year, round: event.round, eventId: event.eventId },
-          'Automatic race publication retry failed; the previous publication remains active.',
+          error?.publicationOutcomeUnknown
+            ? PUBLICATION_UNKNOWN_MESSAGE
+            : 'Automatic race publication retry failed; the previous publication remains active.',
         );
         const remaining = event.expiresAt - this.now().getTime();
         if (remaining > 0)
@@ -272,13 +276,15 @@ export class CurrentSeasonScheduler {
 
   async scheduleNext() {
     if (this.stopping) return { status: 'stopped' };
-    const currentTime = this.now();
+    let currentTime = this.now();
     let current = await currentSeasonEvents(
       this.repository,
       currentTime,
       this.graceMs,
       this.windowMs,
     );
+    if (this.stopping) return { status: 'stopped' };
+    currentTime = this.now();
     const year = currentTime.getUTCFullYear();
     if (
       current.snapshot &&
@@ -286,12 +292,15 @@ export class CurrentSeasonScheduler {
       (current.year !== year || current.needsCalendarRefresh)
     ) {
       await this.provisionSeason(year);
+      if (this.stopping) return { status: 'stopped' };
+      currentTime = this.now();
       current = await currentSeasonEvents(
         this.repository,
         currentTime,
         this.graceMs,
         this.windowMs,
       );
+      if (this.stopping) return { status: 'stopped' };
     }
     if (!current.snapshot) {
       log(
@@ -320,11 +329,12 @@ export class CurrentSeasonScheduler {
         expiresAt: startAt + this.graceMs + this.windowMs,
       };
       if (this.resolvedRounds.has(roundKey(details))) continue;
-      if (currentTime.getTime() >= details.expiresAt) continue;
+      if (this.now().getTime() >= details.expiresAt) continue;
       let publication;
       try {
         publication = await publishedRaceCoverage(this.repository, details);
       } catch (error) {
+        if (this.stopping) return { status: 'stopped' };
         const now = this.now().getTime();
         const remaining = details.expiresAt - now;
         const failure = errorInfo(error, 'AUTO_SYNC_FAILED');
@@ -341,12 +351,14 @@ export class CurrentSeasonScheduler {
         else this.arm(this.rescanMs);
         return { status: 'failed', year: details.year, round: details.round, error: failure };
       }
+      if (this.stopping) return { status: 'stopped' };
+      if (this.now().getTime() >= details.expiresAt) continue;
       if (publication.complete) {
         this.resolvedRounds.add(roundKey(details));
         continue;
       }
 
-      const activationDelay = details.activationAt - currentTime.getTime();
+      const activationDelay = details.activationAt - this.now().getTime();
       if (activationDelay > 0) {
         this.armForCalendar(details.activationAt, current.needsCalendarRefresh);
         return {
@@ -364,7 +376,7 @@ export class CurrentSeasonScheduler {
     return { status: 'idle', year: current.year };
   }
 
-  async checkWindow(event) {
+  windowBoundary(event) {
     if (this.stopping) return { status: 'stopped' };
     const now = this.now().getTime();
     if (now >= event.expiresAt) {
@@ -377,9 +389,26 @@ export class CurrentSeasonScheduler {
       );
       return this.scheduleNext();
     }
+    if (now < event.activationAt) {
+      this.armUntil(event.activationAt);
+      return {
+        status: 'scheduled',
+        year: event.year,
+        round: event.round,
+        activationAt: event.activationAt,
+      };
+    }
+    return null;
+  }
+
+  async checkWindow(event) {
+    const boundary = this.windowBoundary(event);
+    if (boundary) return boundary;
 
     try {
       const publication = await publishedRaceCoverage(this.repository, event);
+      const boundary = this.windowBoundary(event);
+      if (boundary) return boundary;
       if (publication.complete) {
         this.resolvedRounds.add(roundKey(event));
         log(
@@ -398,7 +427,9 @@ export class CurrentSeasonScheduler {
           { year: event.year, round: event.round, code: 'NO_PUBLICATION' },
           'Automatic race results check skipped: no public snapshot.',
         );
-        this.arm(Math.min(this.intervalMs, event.expiresAt - now), () => this.triggerWindow(event));
+        this.arm(Math.min(this.intervalMs, event.expiresAt - this.now().getTime()), () =>
+          this.triggerWindow(event),
+        );
         return { status: 'skipped', reason: 'NO_PUBLICATION', round: event.round };
       }
 
@@ -440,7 +471,9 @@ export class CurrentSeasonScheduler {
           this.logger,
           'error',
           { ...details, year: event.year, round: event.round, eventId: event.eventId },
-          'Automatic race publication failed; the previous publication remains active.',
+          error?.publicationOutcomeUnknown
+            ? PUBLICATION_UNKNOWN_MESSAGE
+            : 'Automatic race publication failed; the previous publication remains active.',
         );
       }
       const remaining = event.expiresAt - this.now().getTime();

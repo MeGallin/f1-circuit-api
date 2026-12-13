@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { safeSyncError } from '../observability/sync-error.js';
 import { budgetedMetadataWrite } from '../services/publication-storage-budget.js';
 import { maintainRollingPublications } from '../services/rolling-retention.js';
+import { tryAdvisoryLock } from '../services/advisory-lock.js';
 export async function runSync(pool, provider, scope, work, { beforeWork } = {}) {
   const client = await pool.connect();
   const id = randomUUID();
@@ -11,8 +12,9 @@ export async function runSync(pool, provider, scope, work, { beforeWork } = {}) 
   let unlockFailure;
   let auditStarted = false;
   try {
-    const result = await client.query('SELECT pg_try_advisory_lock(7198403) AS locked');
-    locked = result.rows[0].locked;
+    locked = await tryAdvisoryLock(client, () =>
+      client.query('SELECT pg_try_advisory_lock(7198403) AS locked'),
+    );
     if (!locked) {
       const error = new Error('Another import is running.');
       error.code = 'SYNC_BUSY';
@@ -53,20 +55,31 @@ export async function runSync(pool, provider, scope, work, { beforeWork } = {}) 
     if (publication)
       pool.retentionStatus = { status: 'audit-completion-uncertain', publicationCommitted: true };
     else failure = error;
+    if (error.publicationOutcomeUnknown)
+      pool.retentionStatus = {
+        status: 'publication-outcome-unknown',
+        candidatePublicationId: error.candidatePublicationId,
+      };
     if (auditStarted && !publication) {
       try {
         await budgetedMetadataWrite(
           client,
           pool.retentionPolicy,
           (writer) =>
-            writer.query(
-              "UPDATE sync_runs SET status='failed',completed_at=now(),error_code=$2 WHERE id=$1",
-              [id, safeSyncError(error).code],
-            ),
+            error.publicationOutcomeUnknown
+              ? writer.query(
+                  "UPDATE sync_runs SET error_code='PUBLICATION_OUTCOME_UNKNOWN' WHERE id=$1",
+                  [id],
+                )
+              : writer.query(
+                  "UPDATE sync_runs SET status='failed',completed_at=now(),error_code=$2 WHERE id=$1",
+                  [id, safeSyncError(error).code],
+                ),
           { id, errorCode: safeSyncError(error).code },
           { skipWhenFull: true },
         );
-      } catch {
+      } catch (auditError) {
+        if (auditError.discardConnection) unlockFailure ||= auditError;
         // Preserve the import error when recording its failure is unavailable.
       }
     }

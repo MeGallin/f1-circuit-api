@@ -4,6 +4,7 @@ import { HomeChampionshipGraphicsService } from './home-championship-graphics.se
 import { StandingPodiumsService } from './standing-podiums.service.js';
 import { StandingOutlookService } from './standing-outlook.service.js';
 import { requestDatasets } from '../repositories/request-datasets.js';
+import { withinTimeBounds } from './utc-instant.js';
 const keyMap = {
   getClassification: 'results',
   getQualifying: 'qualifying',
@@ -71,8 +72,13 @@ export class ReadService {
     const repo = this.repository;
     const get = (key) => repo.get(key, snapshot.id);
     const keys = (prefix) => repo.keys(prefix, snapshot.id);
+    const readMany = requestDatasets(repo, snapshot.id);
+    const orderedSets = async (requestedKeys) => {
+      const sets = await readMany(requestedKeys);
+      return requestedKeys.map((key) => sets.get(key));
+    };
     const aggregate = async (prefix, predicate = () => true, keyFilter = () => true) => {
-      const sets = await Promise.all((await keys(prefix)).filter(keyFilter).map(get));
+      const sets = await orderedSets((await keys(prefix)).filter(keyFilter));
       const items = sets.flatMap((s) => s.items).filter(predicate);
       return {
         items,
@@ -193,7 +199,7 @@ export class ReadService {
         kind: p.kind,
         round,
         snapshotId: snapshot.id,
-        readMany: requestDatasets(repo, snapshot.id),
+        readMany,
       };
       set = await new StandingPodiumsService(repo).project(set, standingContext);
       set = await new StandingOutlookService().project(set, standingContext);
@@ -224,12 +230,14 @@ export class ReadService {
       const profile = await need(`profile:${p.id}`);
       if (profile.items[0]?.kind !== op.slice(3, -7)) throw missing();
       const historySessions = new Map();
-      const sessionKeys = (await keys('sessions:')).filter(
-        (key) => !q.year || key.includes(`event:${q.year}:`),
-      );
-      const sessionSets = await Promise.all(sessionKeys.map(get));
-      for (const sessionSet of sessionSets) {
-        for (const session of sessionSet?.items || []) historySessions.set(session.id, session);
+      if (op !== 'getcircuitHistory') {
+        const sessionKeys = (await keys('sessions:')).filter(
+          (key) => !q.year || key.includes(`event:${q.year}:`),
+        );
+        const sessionSets = await orderedSets(sessionKeys);
+        for (const sessionSet of sessionSets) {
+          for (const session of sessionSet?.items || []) historySessions.set(session.id, session);
+        }
       }
       set =
         op === 'getcircuitHistory'
@@ -260,8 +268,8 @@ export class ReadService {
           set.items.map((row) => historySessions.get(row.sessionId)?.eventId).filter(Boolean),
         );
         const historyEvents = new Map();
-        const eventSets = await Promise.all(
-          [...historyEventIds].map((eventId) => get(`event:${eventId}`)),
+        const eventSets = await orderedSets(
+          [...historyEventIds].map((eventId) => `event:${eventId}`),
         );
         for (const eventSet of eventSets) {
           const event = eventSet?.items?.[0]?.event;
@@ -467,8 +475,8 @@ export class ReadService {
     if (q.sourceId) items = items.filter((r) => r.sourceId === q.sourceId);
     if (q.fromLap !== undefined) items = items.filter((r) => r.lapNumber >= q.fromLap);
     if (q.toLap !== undefined) items = items.filter((r) => r.lapNumber <= q.toLap);
-    if (q.from) items = items.filter((r) => (r.timestamp || r.schedule?.date) >= q.from);
-    if (q.to) items = items.filter((r) => (r.timestamp || r.schedule?.date) <= q.to);
+    if (q.from || q.to)
+      items = items.filter((r) => withinTimeBounds(r.timestamp || r.schedule?.date, q.from, q.to));
     const response = operation.responses['200'].content['application/json'].schema.$ref
       .split('/')
       .at(-1);

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { rollbackAfterFailure } from '../services/transaction-cleanup.js';
 import { hash } from '../models/dataset.js';
 import { assertPublicationBudget } from '../services/publication-storage-budget.js';
 import { maintainRollingPublications } from '../services/rolling-retention.js';
 import { ApiError } from '../errors/api-error.js';
 import { planSeasonPublication } from '../services/season-retention.js';
+import { publicationObservations } from './publication-observations.js';
 import {
   completeCalendarObservation,
   calendarContentHash,
@@ -23,7 +25,6 @@ async function insertRows(client, sql, rows, suffix = '') {
 export class PublicationRepository {
   constructor(pool) {
     this.pool = pool;
-    this.pendingPublicationObservations = new Map();
   }
   async retainedRead(snapshotId, work) {
     const check = async () => {
@@ -237,27 +238,10 @@ export class PublicationRepository {
     );
     return rows[0] ? this.get(rows[0].key, snapshotId) : null;
   }
-  async observation(observation) {
-    const bytes = Buffer.byteLength(JSON.stringify(observation));
-    if (
-      bytes > 8000000 ||
-      this.pendingPublicationObservations.size >= 512 ||
-      [...this.pendingPublicationObservations.values()].reduce(
-        (sum, item) => sum + Buffer.byteLength(JSON.stringify(item)),
-        bytes,
-      ) > 64000000
-    )
-      throw new ApiError(
-        503,
-        'SERVICE_UNAVAILABLE',
-        'Source observation staging budget exhausted.',
-      );
-    this.pendingPublicationObservations.set(observation.id, observation);
-  }
-  async publish(sets, aliases, provenance) {
+  async publish(sets, aliases, provenance, observations = []) {
+    observations = publicationObservations(observations);
     const client = await this.pool.connect();
     const id = randomUUID();
-    const observations = [...this.pendingPublicationObservations.values()];
     let committed = false,
       commitAttempted = false,
       released = false;
@@ -398,18 +382,11 @@ export class PublicationRepository {
           } catch {
             /* Preserve unknown outcome and original error. */
           }
+        error.candidatePublicationId = id;
       }
-      if (!committed && !released)
-        try {
-          await client.query('ROLLBACK');
-        } catch {
-          client.retentionDiscard = true;
-        }
+      if (!committed && !released) await rollbackAfterFailure(client);
       throw error;
     } finally {
-      for (const observation of observations)
-        if (this.pendingPublicationObservations.get(observation.id) === observation)
-          this.pendingPublicationObservations.delete(observation.id);
       if (!released) client.release(client.retentionDiscard === true);
     }
   }

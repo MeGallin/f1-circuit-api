@@ -100,13 +100,17 @@ export class ProviderHttp {
             ? Number(retry)
             : (Date.parse(retry) - Date.now()) / 1000;
         await response.body?.cancel();
-        if (attempt === maxAttempts - 1)
+        const retryAfterMs = Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : 0;
+        if (attempt === maxAttempts - 1) {
+          // Reject this caller now, but preserve bounded provider pacing for the next queued GET.
+          if (retryAfterMs > 0 && retryAfterMs <= this.maxRetryAfterMs)
+            this.next = Math.max(this.next, Date.now() + retryAfterMs);
           throw providerError(
             'PROVIDER_UNAVAILABLE',
             `Provider temporarily unavailable (HTTP ${response.status}).`,
             path,
           );
-        const retryAfterMs = Number.isFinite(seconds) ? Math.max(0, seconds * 1000) : 0;
+        }
         if (retryAfterMs > this.maxRetryAfterMs)
           throw providerError(
             'PROVIDER_RETRY_LIMIT',

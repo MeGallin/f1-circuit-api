@@ -1,11 +1,11 @@
 import { ApiError, invalid } from '../errors/api-error.js';
-import { hash } from '../models/dataset.js';
 import { normalizeWeekend } from '../models/normalization.js';
 import { Jolpica } from '../providers/jolpica/client.js';
 import { SyncService } from '../services/sync.service.js';
 import { preserveRefreshDatasets } from '../services/preserve-refresh-data.js';
 import { runSync } from './run-sync.js';
 import { cacheSnapshot } from '../repositories/snapshot-cache.js';
+import { PUBLICATION_UNKNOWN_MESSAGE } from '../observability/sync-error.js';
 
 export const MANUAL_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
 export const MANUAL_REFRESH_STALE_RUN_MS = 5 * 60 * 1000;
@@ -134,16 +134,6 @@ async function importAndPublish({ repository, provider, service, year, round, no
   }
 
   if (!changed) {
-    for (const observation of bundle.observations || [])
-      await repository.observation?.({
-        id: hash(['jolpica', observation.url, observation.payload]),
-        provider: 'jolpica',
-        version: null,
-        retrievedAt: observation.retrievedAt,
-        checksum: observation.checksum || hash(observation.payload),
-        url: observation.url,
-        payload: observation.payload,
-      });
     return { changed: false, publicationId: snapshot.id };
   }
 
@@ -250,6 +240,8 @@ export class LatestRaceDataRefresh {
         retryAfterMs: await this.remainingCooldown(season, Number(event.round), checkedAt),
       };
     } catch (error) {
+      if (error?.publicationOutcomeUnknown)
+        throw new ApiError(503, 'SERVICE_UNAVAILABLE', PUBLICATION_UNKNOWN_MESSAGE);
       if (error?.code === 'RACE_RESULTS_NOT_PUBLISHED') {
         const checkedAt = this.now();
         return {

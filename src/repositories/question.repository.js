@@ -15,6 +15,7 @@ import {
   budgetedMetadataWrite,
 } from '../services/publication-storage-budget.js';
 import { maintainRollingPublications } from '../services/rolling-retention.js';
+import { tryAdvisoryLock } from '../services/advisory-lock.js';
 import { verifySessionBackend } from '../services/maintenance-session.js';
 import { ApiError } from '../errors/api-error.js';
 const vectorLiteral = (values) => `[${validateEmbedding(values).join(',')}]`;
@@ -287,8 +288,9 @@ export class QuestionRepository {
     };
     try {
       if (this.pool.retentionPolicy?.enabled === true) await verifySessionBackend(client);
-      const result = await client.query('SELECT pg_try_advisory_lock(7198405) AS locked');
-      locked = result.rows[0]?.locked === true;
+      locked = await tryAdvisoryLock(client, () =>
+        client.query('SELECT pg_try_advisory_lock(7198405) AS locked'),
+      );
       if (!locked) return { status: 'busy' };
       await maintain();
       if (discard || client.retentionDiscard)

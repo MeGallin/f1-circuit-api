@@ -3,9 +3,9 @@
   "policyVersion": "2.3",
   "scope": "backend",
   "projectKind": "existing",
-  "codyTaskId": "Cody:season-retention-P1:2026-12-07",
+  "codyTaskId": "Cody:api-quality-review:2026-12-12",
   "stack": {
-    "framework": "Existing Express5 API + JavaScript repositories/jobs; future automatic bounded retention/index/publication integration, undeployed",
+    "framework": "Existing Express5 API + JavaScript repositories/jobs; offline quality review, undeployed",
     "language": "JavaScript ESM; Node22.18.0 pg8.23.0"
   },
   "projectRules": [
@@ -15,11 +15,11 @@
     },
     {
       "source": "docs/FUTURE-RETENTION-2026-11-30.md",
-      "summary": "This contract covers current dirty future API/lifecycle source and second-Cody repairs, not a new live release. No18 initial operator inputs edited. Live same68cba93 checkpoint and hosted archive proofs remain separately accepted; native cycle calibration and future parent rendered acceptance remain pending."
+      "summary": "Existing retention protections and 18 protected operator inputs remain unchanged. API review changes only lead-approved runtime failures, bounded reads and cleanup. No DB/provider/import/release activity; acceptance requires independent same-candidate evidence."
     },
     {
       "source": "docs/SEASON-RETENTION-P1-2026-12-07.md",
-      "summary": "Current final review repairs: locked current-year calendar discovery/date-only rescans, prospective metadata only, independently complete provider results before cutoff shift, future-only circuit profile exclusion. Preserve prior dirty work; no release/live authority. Parent final independent acceptance pending."
+      "summary": "Preserve approved season-retention behavior and all protected inputs. Current API quality review uses fixture-only red/green checks, no public schema or dependency change; lead owns acceptance and shared review records."
     }
   ],
   "officialGuidance": [
@@ -53,7 +53,8 @@
           "src/questions/document-builder.js",
           "src/providers/openai/embeddings.js",
           "src/models/normalization.js",
-          "src/models/classification-coverage.js"
+          "src/models/classification-coverage.js",
+          "src/services/utc-instant.js"
         ],
         "importsFrom": []
       },
@@ -91,7 +92,11 @@
           "src/repositories/archive.repository.js",
           "src/repositories/enrichment.repository.js",
           "src/repositories/question.repository.js",
-          "src/repositories/snapshot-cache.js"
+          "src/repositories/snapshot-cache.js",
+          "src/repositories/publication-observations.js",
+          "src/repositories/request-datasets.js",
+          "src/services/advisory-lock.js",
+          "src/services/transaction-cleanup.js"
         ],
         "importsFrom": ["domain", "budget", "rolling", "initial", "season-retention"]
       },
@@ -108,7 +113,10 @@
           "src/jobs/run-sync.js",
           "src/services/sync.service.js",
           "src/jobs/current-season-scheduler.js",
-          "src/providers/jolpica/client.js"
+          "src/providers/jolpica/client.js",
+          "src/jobs/latest-race-refresh.js",
+          "src/providers/http-client.js",
+          "src/observability/sync-error.js"
         ],
         "importsFrom": ["budget", "rolling", "repositories", "indexer", "season-retention"]
       },
@@ -119,7 +127,9 @@
           "src/controllers/read.controller.js",
           "src/services/read.service.js",
           "src/services/analytics.service.js",
-          "src/routes/analytics.js"
+          "src/routes/analytics.js",
+          "src/middleware/http.js",
+          "src/middleware/validate.js"
         ],
         "importsFrom": ["domain", "repositories"]
       },
@@ -146,19 +156,19 @@
       "HTTP uses read/repository interfaces; storage/admission and maintenance remain in server-only services.",
       "Publication/index writes repeat fresh budget under7198401; advisory preflight cannot authorise later changed allocation.",
       "Importer7198403 then index7198405 then publication7198401 ordering/session ownership preserved. No other-session import lock reacquisition.",
-      "Second Cody owns only nonfrozen future repair files/tests/docs; original18 OPERATOR-FREEZE inputs and all release/live authority remain unchanged.",
+      "API quality review preserves 18 protected OPERATOR-FREEZE inputs, historical operators and unrelated work; all release/live authority remains unchanged.",
       "Narrow index-source projection reads current compact metadata/semantic rows through bounded transaction-owned cursors and existing shared builder; legacy cache sizes supply allocation only, never current document coverage."
     ],
     "transport": "Existing public GET request/query/response/error/ETag contracts;409 SNAPSHOT_EXPIRED for retired snapshot selectors including guarded in-flight reads. No new HTTP write endpoint.",
-    "validation": "Strict required scalar/pool metadata and count/sum reconciliation; missing/incomplete pool metadata fails closed with no aggregate reuse fallback. Full current+incoming projection bounds10000docs/4Mcharacters/32MBinput, FETCH100 and explicit cursor cleanup/failure. Existing public request/vector validation remains.",
+    "validation": "Strict required scalar/pool metadata and count/sum reconciliation; missing/incomplete pool metadata fails closed with no aggregate reuse fallback. Full current+incoming projection bounds10000docs/4Mcharacters/32MBinput, FETCH100 and explicit cursor cleanup/failure. Existing public request/vector validation remains. UTC-Z range and row comparisons preserve sub-millisecond digits, equivalent zero fractions and inclusive bounds; telemetry/location windows are at most 120 seconds. Known parser/path errors map to safe HTTP 400; unknown errors remain HTTP 500.",
     "authentication": "Existing public-read policy and server database identity; no new user/session authentication scheme.",
     "authorization": "Server-derived retirement/activation holds scope public snapshot selectors; no trust in a client visibility flag. Background/operator writes remain server-only and externally authorised.",
     "business": "Retain current+parent rollback and dependency closure, exclude unrelated holds/staging/workspaces, keep one latest compatible ready vector cache and audit headers. Full cycle high-water estimate3factual/2cache per pool, permanent held rows, incoming replacement changes and independent raw/audit growth. Shared steady<450MB and full peak including projected sequential rebuild+safety<500MB. Publication/workspace/import admission projects the entire current factual index plus incoming replacements through shared document construction, independent of legacy cache coverage; physical pool inputs still need Reviewy native calibration.",
-    "persistence": "Publication lock covers write-time admission and mutation; staged source observations do not autocommit before admission. Workspace-open reserves before first INSERT; existing workspace inspect has no second reservation. Bounded rolling DELETE then ordinary VACUUM and sequential allowlisted REINDEX, never automatic FULL/TRUNCATE/DROP. Native allocator/query/repeated-cycle calibration is not supplied by these synthetic checks.",
-    "async": "Remaining deadline applied to metadata/transaction/DML/COMMIT/physical commands, pending preserves acknowledged progress. Unknown index/rolling COMMIT discards and reports may-have-committed separately; indexer never overwrites possible ready state as failed or automatically retries provider work.",
+    "persistence": "Publication lock covers write-time admission and mutation; staged source observations do not autocommit before admission. Workspace-open reserves before first INSERT; existing workspace inspect has no second reservation. Bounded rolling DELETE then ordinary VACUUM and sequential allowlisted REINDEX, never automatic FULL/TRUNCATE/DROP. Native allocator/query/repeated-cycle calibration is not supplied by these synthetic checks. Live observations are job-local fourth publish arguments, validated/deduplicated before connect with existing live limits of 8 MB per observation, 512 unique observations and 64 MB total; archive/enrichment retain their existing hook/rawStore budgets. Rollback cleanup preserves primary errors and discards uncertain connections.",
+    "async": "Remaining deadline applied to metadata/transaction/DML/COMMIT/physical commands, pending preserves acknowledged progress. Unknown index/rolling COMMIT discards and reports may-have-committed separately; indexer never overwrites possible ready state as failed or automatically retries provider work. Final valid bounded Retry-After delays only the next queued GET. Scheduler rechecks stop/time after reads before new work. Session locks admit only explicit true; false is reusable busy, ambiguous acquisition discards. Unresolved publication COMMIT preserves the running audit with error_code-only PUBLICATION_OUTCOME_UNKNOWN and internal candidate id, without replay or definite failure claims.",
     "configuration": "Frozen existing validated retention flag defaults enabled in this DIRTY source; explicit false disables. This does not change the deployed68cba93 environment/code. No new deps/config/secrets or provider spending.",
     "lifecycle": "Caller owns pools/clients and same-session locks. Finally rollback/reset/unlock/release/discard; no persistent test services. Earlier live operator pool/process closed independently.",
-    "api": "Existing public409 SNAPSHOT_EXPIRED shape and503 capacity failures; no route/schema changes here. Internal QUESTION_INDEX_OUTCOME_UNKNOWN is a job lifecycle classification. Future client visual acceptance remains parent-owned and distinct from current old-release live checks."
+    "api": "Public routes/schemas/ETag behavior remain unchanged. Selected analytics profiles and ordered chunks of at most 256 keys share a pinned snapshot. Unknown publication diagnostics use neutral HTTP 503; parent visual acceptance is separate from fixture tests."
   },
   "rules": [
     {
@@ -208,7 +218,7 @@
     },
     {
       "id": "B10",
-      "application": "Fail-before/pass-after13 repair cases plus focused HTTP/job/index/read tests; missing metrics, no-write admission, two modeled cycles, intervening publisher, deadline/resume and lost acknowledgement. No native DB/provider checks.",
+      "application": "Per-batch fail-before/pass-after fixture regressions and affected suites cover all nine approved groups, original errors, bounded resources, cancellation and cleanup. Full same-candidate checks and independent acceptance remain required; no real DB/provider checks.",
       "verification": "review"
     },
     {
@@ -218,7 +228,7 @@
     },
     {
       "id": "B12",
-      "application": "Actual root/API/memory/standards/source/report inputs, recovered independent baselines and parent live evidence identified. Old operator/old-release acceptance not relabelled as future source/native cycle acceptance.",
+      "application": "Actual root/API/memory/standards/contracts and source inputs recorded externally for the current API review. Historical live/operator acceptance remains separate. Independent review and lead acceptance require same-candidate evidence.",
       "verification": "review"
     }
   ],
@@ -228,40 +238,40 @@
       "category": "lint",
       "command": "npm run lint",
       "coversRules": ["B08", "B11"],
-      "purpose": "Final future integration source/tests including actual route/controller/job/config callers; frozen inputs only read",
+      "purpose": "Same-candidate API source/config/tests lint; frozen and historical inputs remain read-only.",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
+      "executorTaskId": "Cody:api-quality-review:2026-12-12"
     },
     {
       "id": "format",
       "category": "format-check",
       "command": "npm run format:check",
       "coversRules": ["B11"],
-      "purpose": "Same final future candidate/checkpoint formatting; no frozen file writes",
+      "purpose": "Same-candidate API formatting check, including regression tests and architecture metadata.",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
+      "executorTaskId": "Cody:api-quality-review:2026-12-12"
     },
     {
       "id": "build",
       "category": "build",
-      "command": "node --check src/jobs/current-season-scheduler.js && node --check src/models/normalization.js && node --check src/models/classification-coverage.js && node --check src/providers/jolpica/client.js && node --check src/services/sync.service.js && node --check src/services/season-retention.js && node --check src/questions/document-builder.js && node --check tests/season-retention-p1.test.js && node --check tests/season-retention.test.js",
+      "command": "node --check src/providers/http-client.js && node --check src/jobs/current-season-scheduler.js && node --check src/jobs/run-sync.js && node --check src/repositories/question.repository.js && node --check src/services/rolling-retention.js && node --check src/services/advisory-lock.js && node --check src/repositories/request-datasets.js && node --check src/services/read.service.js && node --check src/services/analytics.service.js && node --check src/middleware/http.js && node --check src/services/sync.service.js && node --check src/jobs/latest-race-refresh.js && node --check src/repositories/publication.repository.js && node --check src/repositories/archive.repository.js && node --check src/repositories/enrichment.repository.js && node --check src/repositories/publication-observations.js && node --check src/services/transaction-cleanup.js && node --check src/observability/sync-error.js && node --check src/middleware/validate.js && node --check src/services/utc-instant.js && node --check tests/provider-http-retry-after.test.js && node --check tests/scheduler-lifecycle.test.js && node --check tests/session-lock-uncertainty.test.js && node --check tests/read-batching.test.js && node --check tests/http-errors.test.js && node --check tests/publication-observation-isolation.test.js && node --check tests/transaction-cleanup.test.js && node --check tests/publication-outcome.test.js && node --check tests/utc-bounds.test.js && node --check tests/manual-refresh.test.js && node --check tests/publication-storage-budget.test.js",
       "coversRules": ["B08"],
-      "purpose": "Native ESM syntax on final future source and regression inventory; not SQL execution",
+      "purpose": "Native ESM syntax for all scoped implementation and regression files; no scripts or SQL executed.",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
+      "executorTaskId": "Cody:api-quality-review:2026-12-12"
     },
     {
       "id": "test",
       "category": "test",
       "command": "npm test",
       "coversRules": ["B02", "B03", "B04", "B05", "B06", "B09", "B10"],
-      "purpose": "18-repair plus independent synthetic expectations for cycle/deadline/commit/workspace plus existing fixture HTTP expiry, sync and index lifecycle. No external SQL/provider calls",
+      "purpose": "All offline fixture regressions including the nine lead-approved review batches; no production env, DB or provider calls.",
       "configuration": ["package.json", "eslint.config.js", ".prettierrc.json"],
       "capabilities": [],
-      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
+      "executorTaskId": "Cody:api-quality-review:2026-12-12"
     },
     {
       "id": "openapi",
@@ -271,20 +281,134 @@
       "purpose": "Validate existing OpenAPI structure/pinned checksum without public network/DB",
       "configuration": ["package.json", "docs/openapi.json", "docs/contract-manifest.json"],
       "capabilities": [],
-      "executorTaskId": "Cody:season-retention-P1:2026-12-07"
+      "executorTaskId": "Cody:api-quality-review:2026-12-12"
     }
   ],
   "tests": {
     "applicable": true,
-    "reason": "Future source changes writes/lifecycle/public expiry;18 red-to-green repairs and targeted HTTP/job/index failure/concurrency cases. Native PG/WAL allocator and future rendered verification remain unperformed, not claimed by fixture checks.",
+    "reason": "Lead-approved API review regressions: provider queue delay, scheduler shutdown/expiry, advisory uncertainty, bounded pinned reads, sanitized transport errors, observation isolation, rollback/borrow cleanup, publication outcomes and exact UTC bounds. Fixture-only checks do not establish native DB/provider or rendered acceptance.",
     "commandIds": ["test"]
   },
   "candidate": {
     "roots": [
-      "src",
-      "scripts",
+      "src/app.js",
+      "src/config/database.js",
+      "src/config/env.js",
+      "src/controllers/read.controller.js",
+      "src/errors/api-error.js",
+      "src/jobs/archive-cache.js",
+      "src/jobs/archive-coverage.js",
+      "src/jobs/archive.js",
+      "src/jobs/current-season-scheduler.js",
+      "src/jobs/finalize-scope.js",
+      "src/jobs/latest-race-refresh.js",
+      "src/jobs/question-index-maintainer.js",
+      "src/jobs/run-current-season-check.js",
+      "src/jobs/run-sync.js",
+      "src/middleware/http.js",
+      "src/middleware/validate.js",
+      "src/models/analytics-outcomes.js",
+      "src/models/championship-points.js",
+      "src/models/classification-coverage.js",
+      "src/models/dataset.js",
+      "src/models/normalization.js",
+      "src/models/scoring-2026.json",
+      "src/models/season-date.js",
+      "src/observability/logger.js",
+      "src/observability/question-trace.js",
+      "src/observability/sync-error.js",
+      "src/providers/f1db/importer.js",
+      "src/providers/http-client.js",
+      "src/providers/jolpica/bulk-standings.js",
+      "src/providers/jolpica/client.js",
+      "src/providers/openai/embeddings.js",
+      "src/providers/openai/question-interpreter.js",
+      "src/providers/openf1/client.js",
+      "src/providers/openf1/session-mapping.js",
+      "src/providers/openf1/session-mapping.json",
+      "src/questions/calendar-evidence.js",
+      "src/questions/canonical-plan.js",
+      "src/questions/capability-registry.js",
+      "src/questions/coverage.js",
+      "src/questions/document-builder.js",
+      "src/questions/entity-resolver.js",
+      "src/questions/index-delta.js",
+      "src/questions/index-source.js",
+      "src/questions/period.js",
+      "src/questions/query-plan-schema.js",
+      "src/questions/question-indexer.js",
+      "src/questions/question-orchestrator.js",
+      "src/questions/request-data.js",
+      "src/reconciliation/compare.js",
+      "src/reconciliation/datasets.js",
+      "src/repositories/archive.repository.js",
+      "src/repositories/enrichment.repository.js",
+      "src/repositories/publication-observations.js",
+      "src/repositories/publication.repository.js",
+      "src/repositories/question.repository.js",
+      "src/repositories/request-datasets.js",
+      "src/repositories/snapshot-cache.js",
+      "src/routes/analytics.js",
+      "src/routes/index.js",
+      "src/schemas/contract.js",
+      "src/server.js",
+      "src/services/advisory-lock.js",
+      "src/services/analytics.service.js",
+      "src/services/home-championship-graphics.service.js",
+      "src/services/maintenance-session.js",
+      "src/services/preserve-refresh-data.js",
+      "src/services/publication-retirement.js",
+      "src/services/publication-storage-budget.js",
+      "src/services/question.service.js",
+      "src/services/read.service.js",
+      "src/services/retention-archive.js",
+      "src/services/retention-audit.js",
+      "src/services/retention-maintenance.js",
+      "src/services/retirement-operator.js",
+      "src/services/rolling-retention.js",
+      "src/services/season-retention.js",
+      "src/services/standing-outlook.service.js",
+      "src/services/standing-podiums.service.js",
+      "src/services/sync.service.js",
+      "src/services/title-scenarios.js",
+      "src/services/transaction-cleanup.js",
+      "src/services/utc-instant.js",
+      "src/storage/bounded-raw-store.js",
+      "scripts/activate-f1db-layouts.js",
+      "scripts/archive-status.js",
+      "scripts/archive.js",
+      "scripts/audit-retention.js",
+      "scripts/check-archive-api.js",
+      "scripts/check-archive-database.js",
+      "scripts/check-bulk-standings.js",
+      "scripts/check-contract.js",
+      "scripts/check-enrichment-storage.js",
+      "scripts/check-product-api.js",
+      "scripts/check-question-contract.js",
+      "scripts/check-question-index.js",
+      "scripts/export-retention-archive.js",
+      "scripts/finalize-archive-scope.js",
+      "scripts/index-question-documents.js",
+      "scripts/migrate.js",
+      "scripts/postman-collection.js",
+      "scripts/retire-publications.js",
+      "scripts/run-current-season-scheduler-once.js",
+      "scripts/run-postman.js",
+      "scripts/stage-f1db-held.js",
+      "scripts/stage-f1db-layouts-held.js",
+      "scripts/stage-openf1-batch.js",
+      "scripts/sync.js",
+      "scripts/update-home-championship-contract.js",
+      "scripts/update-standing-outlook-contract.js",
+      "scripts/update-standing-podium-contract.js",
       "tests",
-      "supabase",
+      "supabase/migrations/001_snapshot_store.sql",
+      "supabase/migrations/002_archive_batches.sql",
+      "supabase/migrations/003_archive_activation_holds.sql",
+      "supabase/migrations/004_enrichment_manifests.sql",
+      "supabase/migrations/005_question_rag_index.sql",
+      "supabase/migrations/006_schema_migrations_security.sql",
+      "supabase/migrations/007_drop_unused_question_hnsw.sql",
       ".github",
       ".cache/activate-held-backbone.mjs",
       ".cache/count-openf1.mjs",
@@ -306,11 +430,9 @@
       ".cache/archive/archive-20260918/bulk-review/views.py",
       ".cache/f1db-2026.14.0/expanded/f1db.schema.json",
       "fixtures/synthetic-weekend.js",
-      "docs/.gitkeep",
-      "fixtures/f1db/.gitkeep",
-      "fixtures/jolpica/.gitkeep",
-      "fixtures/openf1/.gitkeep",
-      "fixtures/secondary-providers/.gitkeep"
+      "docs/RETENTION-AUDIT-2026-11-30.md",
+      "README.md",
+      "docs/API-REVIEW-2026-12-12.md"
     ],
     "configFiles": [
       "package.json",
@@ -322,55 +444,50 @@
       "Dockerfile",
       "docs/openapi.json"
     ],
-    "additionalExtensions": [".gitkeep"],
+    "additionalExtensions": [],
     "excludedDirectories": []
   },
   "deviations": [],
   "backend": {
     "changeType": "behavior",
     "changeFiles": [
-      "src/services/publication-storage-budget.js",
-      "src/services/rolling-retention.js",
-      "src/repositories/publication.repository.js",
+      "src/providers/http-client.js",
+      "src/jobs/current-season-scheduler.js",
+      "src/jobs/run-sync.js",
       "src/repositories/question.repository.js",
-      "src/repositories/archive.repository.js",
-      "src/repositories/enrichment.repository.js",
+      "src/services/rolling-retention.js",
+      "src/services/advisory-lock.js",
+      "src/repositories/request-datasets.js",
       "src/services/read.service.js",
       "src/services/analytics.service.js",
-      "src/controllers/read.controller.js",
-      "src/routes/analytics.js",
-      "src/jobs/run-sync.js",
-      "src/jobs/question-index-maintainer.js",
-      "src/questions/question-indexer.js",
+      "src/middleware/http.js",
       "src/services/sync.service.js",
-      "src/repositories/snapshot-cache.js",
-      "src/config/env.js",
-      "src/config/database.js",
-      "tests/rolling-retention.test.js",
+      "src/jobs/latest-race-refresh.js",
+      "src/repositories/publication.repository.js",
+      "src/repositories/archive.repository.js",
+      "src/repositories/enrichment.repository.js",
+      "src/repositories/publication-observations.js",
+      "src/services/transaction-cleanup.js",
+      "src/observability/sync-error.js",
+      "src/middleware/validate.js",
+      "src/services/utc-instant.js",
+      "tests/provider-http-retry-after.test.js",
+      "tests/scheduler-lifecycle.test.js",
+      "tests/session-lock-uncertainty.test.js",
+      "tests/read-batching.test.js",
+      "tests/http-errors.test.js",
+      "tests/publication-observation-isolation.test.js",
+      "tests/transaction-cleanup.test.js",
+      "tests/publication-outcome.test.js",
+      "tests/utc-bounds.test.js",
+      "tests/manual-refresh.test.js",
       "tests/publication-storage-budget.test.js",
-      "tests/question-index-build-lifecycle.test.js",
-      "tests/question-index-repository-atomic.test.js",
-      "tests/run-sync.test.js",
-      "docs/backend/architecture.json",
-      "docs/RETENTION-AUDIT-2026-11-30.md",
-      ".env.example",
-      "docs/FUTURE-RETENTION-2026-11-30.md",
-      "tests/future-retention-repairs.test.js",
-      "src/questions/index-source.js",
-      "tests/future-capacity-fixture.js",
-      "src/jobs/current-season-scheduler.js",
-      "src/models/normalization.js",
-      "src/models/classification-coverage.js",
-      "src/providers/jolpica/client.js",
-      "src/services/season-retention.js",
-      "src/questions/document-builder.js",
-      "tests/season-retention-p1.test.js",
-      "tests/season-retention.test.js"
+      "docs/backend/architecture.json"
     ],
     "behavior": {
       "api": true,
       "authentication": false,
-      "authorization": true,
+      "authorization": false,
       "persistence": true,
       "writes": true
     },
@@ -379,7 +496,12 @@
         "kind": "transport",
         "applicable": true,
         "reason": "Existing GET expiry/ETag/response/controller boundaries; API behavior changes within unchanged schema",
-        "paths": ["src/controllers/read.controller.js", "src/routes/analytics.js"]
+        "paths": [
+          "src/controllers/read.controller.js",
+          "src/routes/analytics.js",
+          "src/middleware/http.js",
+          "src/routes/index.js"
+        ]
       },
       {
         "kind": "validation",
@@ -391,7 +513,10 @@
           "src/repositories/question.repository.js",
           "src/questions/index-source.js",
           "src/models/classification-coverage.js",
-          "src/services/season-retention.js"
+          "src/services/season-retention.js",
+          "src/middleware/validate.js",
+          "src/services/utc-instant.js",
+          "src/repositories/publication-observations.js"
         ]
       },
       {
@@ -421,7 +546,11 @@
           "src/questions/index-source.js",
           "src/services/season-retention.js",
           "src/jobs/current-season-scheduler.js",
-          "src/models/classification-coverage.js"
+          "src/models/classification-coverage.js",
+          "src/services/read.service.js",
+          "src/services/analytics.service.js",
+          "src/providers/http-client.js",
+          "src/services/sync.service.js"
         ]
       },
       {
@@ -438,8 +567,16 @@
       {
         "kind": "migrations",
         "applicable": true,
-        "reason": "Existing001\u00e2\u20ac\u201c006 PK/RLS/vector/schema remain; no migration or index DDL change by this future worker",
-        "paths": ["supabase/migrations"]
+        "reason": "Migrations 001 through 007 remain unchanged. No schema or index changes in this review.",
+        "paths": [
+          "supabase/migrations/001_snapshot_store.sql",
+          "supabase/migrations/002_archive_batches.sql",
+          "supabase/migrations/003_archive_activation_holds.sql",
+          "supabase/migrations/004_enrichment_manifests.sql",
+          "supabase/migrations/005_question_rag_index.sql",
+          "supabase/migrations/006_schema_migrations_security.sql",
+          "supabase/migrations/007_drop_unused_question_hnsw.sql"
+        ]
       },
       {
         "kind": "queries",
@@ -448,7 +585,10 @@
         "paths": [
           "src/services/publication-storage-budget.js",
           "src/services/rolling-retention.js",
-          "src/questions/index-source.js"
+          "src/questions/index-source.js",
+          "src/repositories/request-datasets.js",
+          "src/services/advisory-lock.js",
+          "src/jobs/run-sync.js"
         ]
       },
       {
@@ -480,7 +620,12 @@
         "paths": [
           "src/services/publication-storage-budget.js",
           "src/services/rolling-retention.js",
-          "src/jobs/run-sync.js"
+          "src/jobs/run-sync.js",
+          "src/services/transaction-cleanup.js",
+          "src/repositories/publication-observations.js",
+          "src/repositories/request-datasets.js",
+          "src/services/utc-instant.js",
+          "src/observability/sync-error.js"
         ]
       }
     ],
@@ -510,6 +655,11 @@
           "id": "NEG-SEASON-P1",
           "requirement": "Partial result prefixes and missing/inconsistent pagination cannot shift the window; no sprint/qualifying/weather/lap/standing-only advancement. Missing-year and date-only discovery including coverage-failure rescans remain bounded; future-only circuit profiles never reach deterministic Ask.",
           "commandId": "test"
+        },
+        {
+          "id": "NEG-API-REVIEW",
+          "requirement": "Malformed/oversized evidence and HTTP inputs, uncertain locks/rollback/COMMIT and exact UTC reverse bounds and windows over 120 s preserve safe errors and cleanup.",
+          "commandId": "test"
         }
       ],
       "concurrency": {
@@ -529,6 +679,11 @@
           {
             "id": "CON-RESUME",
             "requirement": "Interrupted maintenance resumes acknowledged stage; failed commit reports pending vs acknowledged rows and releases/discards safely",
+            "commandId": "test"
+          },
+          {
+            "id": "CON-API-REVIEW",
+            "requirement": "Queued GET honors final bounded Retry-After; stop/expiry prevents new work after reads; failed publication cannot leak observations; pinned batch reads remain ordered and bounded.",
             "commandId": "test"
           }
         ]

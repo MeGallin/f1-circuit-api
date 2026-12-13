@@ -260,16 +260,15 @@ export class SyncService {
           row.completedCount = events.items.filter((e) => e.status === 'completed').length;
       }
     }
-    for (const o of observations)
-      await repo.observation({
-        id: hash([provider, o.url, o.payload]),
-        provider,
-        version,
-        retrievedAt: o.retrievedAt,
-        checksum: o.checksum || hash(o.payload),
-        url: o.url,
-        payload: o.payload,
-      });
+    const publicationObservations = observations.map((o) => ({
+      id: hash([provider, o.url, o.payload]),
+      provider,
+      version,
+      retrievedAt: o.retrievedAt,
+      checksum: o.checksum || hash(o.payload),
+      url: o.url,
+      payload: o.payload,
+    }));
     const now = new Date().toISOString();
     const priorStatus = current ? await repo.get(`source:${provider}`, current.id) : null;
     const capabilities = new Map(
@@ -304,10 +303,15 @@ export class SyncService {
         { coverage: 'complete' },
       ),
     );
-    return repo.publish(normalized.sets, normalized.aliases || {}, {
-      provider,
-      version,
-      jobId: randomUUID(),
-    });
+    return repo.publish(
+      normalized.sets,
+      normalized.aliases || {},
+      {
+        provider,
+        version,
+        jobId: randomUUID(),
+      },
+      publicationObservations,
+    );
   }
 }

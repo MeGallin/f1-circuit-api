@@ -225,6 +225,10 @@ test('bounded core results publish despite missing qualifying and standings enri
 
 test('unchanged source records do not republish for retrieval-time or evidence-id changes', async () => {
   const repositoryForRefresh = refreshRepository({ seedNormalized: true });
+  let staged = 0;
+  repositoryForRefresh.observation = async () => {
+    staged++;
+  };
   let publishCalls = 0;
   const service = {
     async publish() {
@@ -240,6 +244,7 @@ test('unchanged source records do not republish for retrieval-time or evidence-i
   assert.equal(result.publicationId, 'publication-current');
   assert.equal(result.checkedAt, now().toISOString());
   assert.equal(publishCalls, 0);
+  assert.equal(staged, 0, 'an unchanged source check must not stage unpublished observations');
 });
 
 test('manual refresh reports unchanged only after a successful source check', async () => {

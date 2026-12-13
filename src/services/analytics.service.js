@@ -1,6 +1,7 @@
 import { invalid, missing } from '../errors/api-error.js';
 import { hash, meta } from '../models/dataset.js';
 import { summarizeOutcomes, rankedResult } from '../models/analytics-outcomes.js';
+import { requestDatasets } from '../repositories/request-datasets.js';
 
 const splitIds = (value, name) => {
   if (value == null || value === '') return [];
@@ -263,7 +264,6 @@ export class AnalyticsService {
       await this.repository.retainedRead(filters.snapshotId, async () => null);
     if (!snapshot) throw missing();
     const get = (key) => this.repository.get(key, snapshot.id);
-    const keys = (prefix) => this.repository.keys(prefix, snapshot.id);
     const seasonsSet = await get('seasons');
     const seasons = seasonsSet?.items || [];
     if (!seasons.length) throw missing();
@@ -294,7 +294,9 @@ export class AnalyticsService {
           : null;
         const qualifyingSession = sessions.find((session) => session.kind === 'qualifying');
         const qualifyingSet = qualifyingSession
-          ? await get(`qualifying:${qualifyingSession.id}`)
+          ? selected?.id === qualifyingSession.id
+            ? resultSet
+            : await get(`qualifying:${qualifyingSession.id}`)
           : null;
         const raceSession = sessions.find((session) => session.kind === 'race');
         const raceSet = raceSession
@@ -321,9 +323,6 @@ export class AnalyticsService {
     );
     const eventIds = new Set(events.map((event) => event.id));
     const eventContexts = allEventContexts.filter((item) => eventIds.has(item.event.id));
-    const profiles = await Promise.all((await keys('profile:')).map(get));
-    const profileItems = profiles.flatMap((set) => set?.items || []);
-    const driverProfiles = profileItems.filter((profile) => profile.kind === 'driver');
     return {
       snapshot,
       filters,
@@ -333,7 +332,6 @@ export class AnalyticsService {
       allEvents,
       allEventContexts,
       eventContexts,
-      driverProfiles,
     };
   }
 
@@ -422,17 +420,21 @@ export class AnalyticsService {
     const selectedDriverIds = filters.driverIds.length
       ? filters.driverIds.filter((id) => driverMap.has(id))
       : [...driverMap.keys()];
+    const profileSets = await requestDatasets(
+      this.repository,
+      context.snapshot.id,
+    )(selectedDriverIds.map((id) => `profile:${id}`));
     const progressionEvents = raceContexts.filter((item) => item.rows.length);
     const progression = selectedDriverIds.map((driverId) => {
       let total = 0;
       const entity = driverMap.get(driverId);
+      const profile = profileSets
+        .get(`profile:${driverId}`)
+        ?.items?.find((row) => row.kind === 'driver' && row.id === driverId);
       return {
         driverId,
         driverName: display(entity),
-        number:
-          context.driverProfiles
-            .find((profile) => profile.id === driverId)
-            ?.metrics?.find((metric) => metric.key === 'number')?.value || null,
+        number: profile?.metrics?.find((metric) => metric.key === 'number')?.value || null,
         points: progressionEvents.map((item) => {
           const row = driverRows(item.rows).find((entry) => entry.driverId === driverId);
           if (row?.points == null) return null;

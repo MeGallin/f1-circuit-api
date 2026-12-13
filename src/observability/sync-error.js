@@ -1,4 +1,9 @@
+export const PUBLICATION_UNKNOWN_MESSAGE =
+  'Publication could not be confirmed. Reload to check the latest results.';
+
 export function safeSyncError(error, fallbackCode = 'SYNC_FAILED') {
+  if (error?.publicationOutcomeUnknown)
+    return { code: 'PUBLICATION_OUTCOME_UNKNOWN', message: PUBLICATION_UNKNOWN_MESSAGE };
   const code = String(error?.code || '');
   const message = String(error?.message || 'Synchronization failed.')
     .replace(/-----BEGIN [^-]+-----[\s\S]*?(?:-----END [^-]+-----|$)/g, '[REDACTED]')

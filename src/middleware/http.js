@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '../errors/api-error.js';
+const invalidJsonTypes = new Set([
+  'entity.parse.failed',
+  'entity.too.large',
+  'charset.unsupported',
+  'encoding.unsupported',
+  'request.size.invalid',
+]);
 export function requestLog(logger) {
   return (req, res, next) => {
     req.requestId = randomUUID();
@@ -27,15 +34,15 @@ export function requestLog(logger) {
   };
 }
 export function errorHandler(logger) {
-  return (err, req, res, _next) => {
+  return (err, req, res, next) => {
+    if (res.headersSent) return next(err);
     const known = err instanceof ApiError;
+    const malformedPath = err instanceof URIError && err.status === 400;
     const status = known
       ? err.status
-      : err.type === 'entity.parse.failed'
+      : malformedPath || invalidJsonTypes.has(err?.type)
         ? 400
-        : err.type === 'entity.too.large'
-          ? 400
-          : 500;
+        : 500;
     if (status >= 500)
       logger.error(
         {
@@ -57,9 +64,11 @@ export function errorHandler(logger) {
         code: known ? err.code : status === 400 ? 'INVALID_REQUEST' : 'INTERNAL_ERROR',
         message: known
           ? err.message
-          : status === 400
-            ? 'Invalid JSON request body.'
-            : 'The request could not be completed.',
+          : malformedPath
+            ? 'Invalid request.'
+            : status === 400
+              ? 'Invalid JSON request body.'
+              : 'The request could not be completed.',
         requestId: req.requestId,
         details: known ? err.details : [],
       },

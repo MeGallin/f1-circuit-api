@@ -1,7 +1,9 @@
 import { invalid } from '../errors/api-error.js';
 import { validateParameter, validateSchema } from '../schemas/contract.js';
+import { compareUtcInstants, exceedsUtcWindow } from '../services/utc-instant.js';
 export function validation(operation) {
   const querySpecs = operation.parameters.filter((p) => p.in === 'query');
+  const utcRange = querySpecs.some((p) => p.name === 'from' && p.schema.format === 'date-time');
   const pathSpecs = operation.parameters.filter((p) => p.in === 'path');
   const checks = new Map(
     [...querySpecs, ...pathSpecs].map((p) => [p.name, validateParameter(p.schema)]),
@@ -39,7 +41,13 @@ export function validation(operation) {
         ['fromRound', 'toRound'],
         ['fromYear', 'toYear'],
       ])
-        if (query[a] !== undefined && query[b] !== undefined && query[a] > query[b])
+        if (
+          query[a] !== undefined &&
+          query[b] !== undefined &&
+          (a === 'from' && utcRange
+            ? compareUtcInstants(query[a], query[b]) > 0
+            : query[a] > query[b])
+        )
           throw invalid(`${a} must not exceed ${b}.`);
       if (query.round !== undefined && query.standingSnapshotId)
         throw invalid('Choose round or standingSnapshotId, not both.');
@@ -47,7 +55,7 @@ export function validation(operation) {
         throw invalid('Select two distinct entities.');
       if (
         ['getTelemetry', 'getLocation'].includes(operation.operationId) &&
-        Date.parse(query.to) - Date.parse(query.from) > 120000
+        exceedsUtcWindow(query.from, query.to, 120)
       )
         throw invalid('Series window must not exceed 120 seconds.');
       if (operation.method === 'post') {
