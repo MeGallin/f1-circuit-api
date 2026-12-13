@@ -9,6 +9,23 @@ is recorded separately in that checkpoint.
 
 The API is a stateless Docker web service intended for Render. PostgreSQL is external, hosted by Supabase. The browser is a separate static application at `https://f1.livenotice.co.uk`.
 
+## Production Ask checkpoint — 13 December 2026
+
+Render's API service `f1-circuit-api` uses `main`. Its environment has
+`OPENAI_ENABLED=true`, an existing server-side `OPENAI_API_KEY`, and
+`QUESTION_RAG_ENABLED=false`. The missing `OPENAI_ENABLED` flag had left
+the planner inactive. [The settings deploy](https://dashboard.render.com/web/srv-damhhhbm8hqs73d62b8g/deploys/dep-dcf8dmlg1s2s739pj470)
+enabled it on `90f5a40`. The RAG flag keeps embedding calls and scheduled
+index writes disabled. Keep the key value in Render.
+
+[API commit `b7119589139afeb229ec6b8167b56b0ba25d0092`](https://github.com/MeGallin/f1-circuit-api/commit/b7119589139afeb229ec6b8167b56b0ba25d0092)
+was then manually deployed from `main`.
+[Render marked it Live](https://dashboard.render.com/web/srv-damhhhbm8hqs73d62b8g/deploys/dep-dcf8hhbl550s738ai99g).
+`/health/ready` returned HTTP 200 and the expected CORS origin. The live
+Ask question and its evidence were verified against the 2023 constructor
+standings. [See the verified Ask result](QUESTION-LAYER.md#verified-production-answer).
+Scheduled imports and indexing were outside this release check.
+
 ## Current local review versus deployment — 8 October 2026
 
 Final local inspection found API HEAD10fa996 and client HEAD9b5c3a9 with implementation

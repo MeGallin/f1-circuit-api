@@ -19,7 +19,9 @@ as historical background and is superseded by this checkpoint.
 
 ## Configuration
 
-The deterministic path works with no model credentials. To enable the optional interpreter on the API service, set these server-side environment variables:
+The deterministic path works with no model credentials. This example enables
+both the optional interpreter and embedding retrieval. The production Render
+values are recorded in the [deployment runbook](DEPLOYMENT.md#production-ask-checkpoint--13-december-2026).
 
 ```text
 OPENAI_ENABLED=true
@@ -53,6 +55,16 @@ Constructor points comparisons use two canonical constructors and one season.
 They subtract the exact published standings values, preserve ties and report
 missing scores without treating them as zero. The answer cites the single
 publication’s constructor standings.
+
+### Verified production answer
+
+On 13 December 2026, after Render deployed API commit `b711958`, the
+[live Ask page](https://f1.livenotice.co.uk/questions?season=2026) answered
+“How many points separated Mercedes and Ferrari in the 2023 Constructors’
+Championship?” with **3 points**. Mercedes had **409** and Ferrari had **406**.
+The answer’s [source evidence](https://f1.livenotice.co.uk/evidence/evidence%3Ae64b63b64080927118a9901075c4d563)
+opened in the browser, and the published standings endpoint returned the
+same totals.
 
 The question layer counts unique canonical race events. A race start includes a published race entry that started, even if the driver later retired or was disqualified; DNS, DNQ and withdrawn entries are excluded from starts. “Retirements”, “disqualifications”, “did not start” and “did not qualify” are separate metrics. A bare “DNF” question asks for clarification instead of silently choosing one of them.
 
