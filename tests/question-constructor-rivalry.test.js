@@ -5,6 +5,100 @@ import { appFixture } from './helpers.js';
 
 const RANGE = { fromYear: 2016, toYear: 2025 };
 
+const gapQuestion =
+  'How many points separated Mercedes and Ferrari in the 2023 Constructors’ Championship?';
+
+async function askPointsGap({
+  interpreter,
+  points = ['409', '406'],
+  context,
+  duplicateName = false,
+} = {}) {
+  const { repository } = appFixture();
+  const profile = repository.sets.get('profile:constructor:example-team');
+  const standings = repository.sets.get('standings:2024:constructors');
+  if (duplicateName) {
+    const id = 'constructor:historical-mercedes';
+    const key = 'profile:' + id;
+    const entity = { ...profile.items[0].entity, id, displayName: 'Mercedes' };
+    repository.sets.set(key, { ...profile, key, items: [{ ...profile.items[0], id, entity }] });
+  }
+  const teams = ['Mercedes', 'Ferrari'].map((displayName, index) => {
+    const id = 'constructor:' + displayName.toLowerCase();
+    const key = 'profile:' + id;
+    const entity = { ...profile.items[0].entity, id, displayName };
+    repository.sets.set(key, { ...profile, key, items: [{ ...profile.items[0], id, entity }] });
+    return { ...standings.items[0], entity, points: points[index] };
+  });
+  const key = 'standings:2023:constructors';
+  repository.sets.set(key, { ...standings, key, evidenceId: 'evidence:2023-points', items: teams });
+  return new QuestionService(repository, { interpreter }).answer(
+    { text: gapQuestion, context },
+    {
+      snapshot: { id: repository.id },
+      get: repository.get.bind(repository),
+      keys: repository.keys.bind(repository),
+    },
+  );
+}
+
+test('constructor points gap uses published standings even with the planner disabled', async () => {
+  const { result } = await askPointsGap();
+  assert.equal(result.status, 'answered');
+  assert.equal(result.values.pointsGap, '3');
+  assert.equal(result.values.leadingConstructor, 'Mercedes');
+  assert.deepEqual(result.evidenceIds, ['evidence:2023-points']);
+});
+
+test('planner can select the same exact constructor points executor', async () => {
+  const interpreter = {
+    async interpret() {
+      return {
+        intent: 'constructor_points_comparison',
+        constructorNames: ['Ferrari', 'Mercedes'],
+        metric: 'points',
+        scope: 'season',
+      };
+    },
+  };
+  const { result } = await askPointsGap({ interpreter, points: ['409.2', '409.1'] });
+  assert.equal(result.status, 'answered');
+  assert.equal(result.values.pointsGap, '0.1');
+  assert.equal(result.values.leadingConstructor, 'Mercedes');
+});
+
+test('constructor points gap preserves ties and rejects missing published scores', async () => {
+  const tied = await askPointsGap({ points: ['406', '406'] });
+  assert.equal(tied.result.values.pointsGap, '0');
+  assert.equal(tied.result.values.leadingConstructor, null);
+  const missing = await askPointsGap({ points: ['409', null] });
+  assert.equal(missing.result.status, 'unavailable');
+  assert.equal(missing.result.reasonCode, 'CONSTRUCTOR_POINTS_NOT_PUBLISHED');
+});
+
+test('constructor points gap preserves the selected identity when display names collide', async () => {
+  const interpreter = rivalryInterpreter({
+    intent: 'constructor_points_comparison',
+    metric: 'points',
+    constructorNames: ['Mercedes', 'Ferrari'],
+  });
+  const { result } = await askPointsGap({
+    interpreter,
+    duplicateName: true,
+    context: { entitySelections: { constructor0: 'constructor:mercedes' } },
+  });
+  assert.equal(result.status, 'answered');
+  assert.equal(result.values.pointsGap, '3');
+});
+
+test('constructor points gap asks for clarification before discarding a selected race', async () => {
+  const { result } = await askPointsGap({
+    context: { eventId: 'event:2023:final', sessionId: 'session:event:2023:final:race' },
+  });
+  assert.equal(result.status, 'clarification');
+  assert.match(result.message, /clear.*race/i);
+});
+
 function addRivalryArchive(repository) {
   const standingSource = repository.sets.get('standings:2024:constructors');
   const resultSource = [...repository.sets.values()].find((set) => set.key.startsWith('results:'));

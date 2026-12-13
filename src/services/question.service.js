@@ -6,6 +6,7 @@ import { validatePlan } from '../questions/query-plan-schema.js';
 import { questionPeriod } from '../questions/period.js';
 import { raceCoverage } from '../questions/coverage.js';
 import { StandingOutlookService } from './standing-outlook.service.js';
+import { publishedScore } from '../models/championship-points.js';
 
 const emptyContext = {
   year: null,
@@ -2490,6 +2491,90 @@ export class QuestionService {
         ]).slice(0, 12),
       },
       [...sets, ...relevantSets],
+    );
+  }
+
+  async constructorPointsComparison(intent, context, { get, resolvedConstructors: teams = [] }) {
+    if (context.eventId || context.sessionId || context.driverId)
+      return this.result(
+        {
+          status: 'clarification',
+          message:
+            'Clear the selected race, session or driver to compare constructor season points.',
+          choices: [],
+        },
+        [],
+      );
+    const year = intent.fromYear;
+    if (!Number.isInteger(year) || year !== intent.toYear)
+      return this.result(
+        {
+          status: 'clarification',
+          message: 'Choose one championship season to compare.',
+          choices: [],
+        },
+        [],
+      );
+    if (teams.length !== 2 || teams[0].id === teams[1].id)
+      return this.result(
+        {
+          status: 'clarification',
+          message: 'Choose two distinct published constructors.',
+          choices: [],
+        },
+        [],
+      );
+    if (context.constructorId && !teams.some((team) => team.id === context.constructorId))
+      return this.result(
+        {
+          status: 'clarification',
+          message: 'The selected constructor is outside this comparison. Clear or correct it.',
+          choices: [],
+        },
+        [],
+      );
+    const set = await get(`standings:${year}:constructors`);
+    const scores = teams.map((team) => {
+      const rows = (set?.items || []).filter((row) => row.entity?.id === team.id);
+      return rows.length === 1 ? publishedScore(String(rows[0].points)) : null;
+    });
+    if (!['complete', 'partial'].includes(set?.coverage) || scores.some((score) => !score))
+      return this.result(
+        {
+          status: 'unavailable',
+          message: 'Published championship points are missing for one or both constructors.',
+          reasonCode: 'CONSTRUCTOR_POINTS_NOT_PUBLISHED',
+        },
+        [set],
+      );
+    const comparisons = teams.map((team, index) => ({
+      constructor: team.entity.displayName,
+      points: scores[index].toFixed(),
+    }));
+    const difference = scores[0].minus(scores[1]);
+    const pointsGap = difference.abs().toFixed();
+    const leadingConstructor = difference.isZero()
+      ? null
+      : comparisons[difference.isPositive() ? 0 : 1].constructor;
+    const totals = comparisons
+      .map((team) => `${team.constructor} had ${team.points}`)
+      .join(' and ');
+    return this.result(
+      {
+        status: 'answered',
+        resolvedIntent: 'constructor_points_comparison',
+        templateKey: 'constructor_points_comparison',
+        values: {
+          answer: `In the published ${year} constructor standings, ${totals}. The gap was ${pointsGap} ${pointsGap === '1' ? 'point' : 'points'}.`,
+          comparisons,
+          pointsGap,
+          leadingConstructor,
+          year,
+          coverage: set.coverage,
+        },
+        evidenceIds: [set.evidenceId].filter(Boolean),
+      },
+      [set],
     );
   }
 

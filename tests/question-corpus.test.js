@@ -6,7 +6,7 @@ import { QuestionService } from '../src/services/question.service.js';
 import { MemoryRepository } from './helpers.js';
 
 test('versioned corpus covers every registered capability with at least 100 distinct questions', () => {
-  assert.equal(PIPELINE_CORPUS_VERSION, '2026-11-04.1');
+  assert.equal(PIPELINE_CORPUS_VERSION, '2026-12-13.1');
   assert.ok(pipelineCorpus.length >= 100);
   assert.equal(
     new Set(pipelineCorpus.map((scenario) => scenario.text)).size,

@@ -59,6 +59,16 @@ export const capabilities = Object.freeze({
     'Constructor with most published championship points for one season, preserving ties.',
     { scopes: ['season'], metrics: ['points'], datasets: ['standings:'] },
   ),
+  constructor_points_comparison: operation(
+    'constructorPointsComparison',
+    'Compare two named constructors by published championship points and points gap in one season.',
+    {
+      entities: ['constructorNames'],
+      scopes: ['season'],
+      metrics: ['points'],
+      datasets: ['standings:'],
+    },
+  ),
   season_champion: operation(
     'seasonChampion',
     'Published drivers championship outcome or current leader for one season.',

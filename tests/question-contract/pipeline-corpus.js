@@ -1,6 +1,6 @@
 // Versioned planner/executor contract corpus. These are realistic question
 // variants paired with independently specified plans, NOT a live LLM benchmark.
-export const PIPELINE_CORPUS_VERSION = '2026-11-04.1';
+export const PIPELINE_CORPUS_VERSION = '2026-12-13.1';
 const eventName = 'Synthetic Grand Prix';
 const driverName = 'Example One';
 const constructorName = 'Example Team';
@@ -47,6 +47,17 @@ const families = [
       'Who led the 2024 constructor points table?',
       'Which manufacturer had the highest championship points in 2024?',
       'Name the team with the largest published points total in 2024.',
+    ],
+  ],
+  [
+    'constructor_points_comparison',
+    { constructorNames: [constructorName, 'Unknown Team'], metric: 'points', scope: 'season' },
+    'clarification',
+    [
+      'How many points separated Example Team and Unknown Team in the 2024 Constructors Championship?',
+      'Compare the championship points of Example Team and Unknown Team in 2024.',
+      'What was the 2024 points gap between Example Team and Unknown Team?',
+      'Who scored more constructor championship points in 2024, Example Team or Unknown Team?',
     ],
   ],
   [

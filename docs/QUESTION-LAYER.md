@@ -33,6 +33,10 @@ QUESTION_RAG_ENABLED=true
 
 Never place `OPENAI_API_KEY` in the React client, commit it to Git, or expose it in a browser response. A missing key simply leaves the deterministic archive path active and returns an explicit unavailable result for wording it cannot classify.
 
+Enabling the planner requires both `OPENAI_ENABLED=true` and a server-side key.
+Set `QUESTION_RAG_ENABLED=false` when enabling only the planner. This keeps
+embedding calls and scheduled index maintenance disabled.
+
 The embedding index is built with `npm run index:questions` after a new publication is activated. Its readiness and document count can be checked with `npm run check:question-index`. The index builder writes a ready manifest only after every document has an embedding and every batch has been committed.
 
 ## Response guarantees
@@ -44,6 +48,11 @@ The endpoint does not call Jolpica, F1DB or OpenF1 at question time. Those provi
 The retrieval and planner path is described in `docs/QUESTION-RAG-SPEC.md`. Raw result rows remain in PostgreSQL and are queried by deterministic executors; only compact semantic profiles, events and dataset summaries are embedded. This keeps exact counts, dates, positions and ties out of vector approximation.
 
 ## Metric semantics and edge cases
+
+Constructor points comparisons use two canonical constructors and one season.
+They subtract the exact published standings values, preserve ties and report
+missing scores without treating them as zero. The answer cites the single
+publication’s constructor standings.
 
 The question layer counts unique canonical race events. A race start includes a published race entry that started, even if the driver later retired or was disqualified; DNS, DNQ and withdrawn entries are excluded from starts. “Retirements”, “disqualifications”, “did not start” and “did not qualify” are separate metrics. A bare “DNF” question asks for clarification instead of silently choosing one of them.
 

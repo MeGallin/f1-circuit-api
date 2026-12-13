@@ -22,6 +22,22 @@ export function canonicalPlan(text, profiles, period) {
   const count = /\b(how many|number of|count|total|tally)\b/.test(lower);
   const wins = /\b(wins?|won|victor(?:y|ies))\b/.test(lower);
   const comparison = /\b(compare|comparison|compared|versus|vs|than)\b/.test(lower);
+  const pointsGap = lower.match(
+    /^how many points separated (.+) and (.+) in (?:the )?(\d{4}) constructors? championship$/,
+  );
+  if (
+    pointsGap &&
+    !drivers.length &&
+    constructors.length === 2 &&
+    constructors.every((team, index) => normalize(team.entity.displayName) === pointsGap[index + 1])
+  )
+    return {
+      intent: 'constructor_points_comparison',
+      constructorNames: constructors.map((team) => team.entity.displayName),
+      metric: 'points',
+      scope: 'season',
+      ...range,
+    };
   if (driverName && /\b(championships?|world titles?)\b/.test(lower) && !constructors.length)
     return { intent: 'driver_stat', driverName, metric: 'championships', ...range };
   if (

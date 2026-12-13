@@ -311,6 +311,7 @@ export async function answerQuestion(service, body, source) {
         ),
       );
 
+    const resolvedConstructors = [];
     const entityFields = [
       ...new Set([
         ...capabilities[plan.intent].entities,
@@ -367,6 +368,7 @@ export async function answerQuestion(service, body, source) {
           return finish(
             clarification(service, resolved.reason, choicesFor(kind, resolved.candidates, slot)),
           );
+        if (field === 'constructorNames') resolvedConstructors.push(resolved.profile);
         resolvedNames.push(resolved.profile.entity.displayName);
       }
       if (field === 'constructorNames' && resolvedNames.length !== 2)
@@ -409,7 +411,7 @@ export async function answerQuestion(service, body, source) {
     if (plan.fromYear !== null) canonicalText += ` ${plan.fromYear} ${plan.toYear}`;
     plan.originalText = canonicalText;
     outcome = await stage('executor', () =>
-      service.executeIntent(plan, context, helpers, canonicalText),
+      service.executeIntent(plan, context, { ...helpers, resolvedConstructors }, canonicalText),
     );
     if (
       outcome.result.status !== 'answered' &&
