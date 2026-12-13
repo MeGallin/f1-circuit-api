@@ -9,6 +9,20 @@ is recorded separately in that checkpoint.
 
 The API is a stateless Docker web service intended for Render. PostgreSQL is external, hosted by Supabase. The browser is a separate static application at `https://f1.livenotice.co.uk`.
 
+## Automatic API deployment
+
+On 13 December 2026, **Auto-Deploy → On Commit** was restored for
+`f1-circuit-api`. Future pushes to GitHub `main` trigger an automatic
+API deployment. Reloading [Render settings](https://dashboard.render.com/web/srv-damhhhbm8hqs73d62b8g/settings#deploy)
+confirmed both the saved mode and the watched branch. Render still listed
+API revision `b711958` as live when the setting was verified.
+
+After a push, use the [Render deploy list](https://dashboard.render.com/web/srv-damhhhbm8hqs73d62b8g/deploys)
+to confirm the expected commit is **Live**, then check
+[`/health/ready`](https://f1-circuit-api.onrender.com/health/ready).
+If a manual deployment of a specific commit disables Auto-Deploy, restore
+**On Commit** in Settings and verify the watched branch again.
+
 ## Production Ask checkpoint — 13 December 2026
 
 Render's API service `f1-circuit-api` uses `main`. Its environment has
